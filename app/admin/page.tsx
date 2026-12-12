@@ -115,17 +115,31 @@ export default async function AdminPage({ searchParams }: { searchParams?: { tou
               </div>
             </div>
 
-            <div className="text-sm">
-              <span className="text-[#6B6B6B]">Contenu : </span>
+            <div className="text-sm flex flex-col gap-2">
+              <span className="text-[#6B6B6B]">Contenu :</span>
               {b.contentType === 'IMAGE' ? (
-                <a
-                  href={`/api/reservations/${b.reference}/image`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  Voir l’image{b.imageName ? ` (${b.imageName})` : ''}
-                </a>
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/reservations/${b.reference}/image`}
+                    alt={`Visuel de la réservation ${b.reference}`}
+                    loading="lazy"
+                    className="max-h-[260px] w-auto max-w-full self-start rounded-lg border border-[#D1D1D1] bg-[#F4F3EE]"
+                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <a
+                      href={`/api/reservations/${b.reference}/image`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline"
+                    >
+                      Ouvrir en grand (nouvel onglet)
+                    </a>
+                    <a href={`/api/reservations/${b.reference}/image?download=1`} className="underline">
+                      Télécharger l’image
+                    </a>
+                  </div>
+                </>
               ) : (
                 <span className="font-medium">« {b.messageText} »</span>
               )}
