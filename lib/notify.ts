@@ -1,10 +1,9 @@
 // Alerte envoyée à l'exploitant quand une réservation est payée.
 // Deux canaux facultatifs, chacun actif seulement si ses variables sont définies :
 //  - Telegram (API HTTPS, fonctionne sur tous les plans Railway) ;
-//  - e-mail par SMTP (Railway bloque le SMTP sortant en dessous du plan Pro).
+//  - e-mail par Resend (API HTTPS : le SMTP sortant est bloqué par Railway sous le plan Pro).
 // Une alerte qui échoue ne doit jamais faire échouer le paiement.
 
-import nodemailer from 'nodemailer'
 import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from './ecran'
 
 export interface PaidBookingSummary {
@@ -54,23 +53,19 @@ async function sendTelegram(text: string): Promise<void> {
 }
 
 async function sendEmail(subject: string, text: string): Promise<void> {
-  const host = process.env.SMTP_HOST
-  const user = process.env.SMTP_USER
-  const pass = process.env.SMTP_PASSWORD
+  const apiKey = process.env.RESEND_API_KEY
   const to = process.env.NOTIFY_EMAIL_TO
-  if (!host || !user || !pass || !to) return
+  const from = process.env.NOTIFY_EMAIL_FROM
+  if (!apiKey || !to || !from) return
 
-  const port = Number(process.env.SMTP_PORT) || 587
-  const transport = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ from, to: to.split(',').map((address) => address.trim()), subject, text }),
+    signal: AbortSignal.timeout(8000),
+    cache: 'no-store',
   })
-  await transport.sendMail({ from: process.env.NOTIFY_EMAIL_FROM || user, to, subject, text })
+  if (!response.ok) throw new Error(`Resend ${response.status} ${await response.text()}`)
 }
 
 /** Envoie les alertes en arrière-plan : n'attend pas et ne lève jamais d'erreur. */
