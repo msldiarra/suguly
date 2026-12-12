@@ -3,6 +3,7 @@ import Script from 'next/script'
 import './globals.css'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
+import { ShopChrome } from '@/components/layout/ShopChrome'
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://suguly.com'),
@@ -52,9 +53,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
-        <Header />
+        <ShopChrome>
+          <Header />
+        </ShopChrome>
         <main className="flex-1">{children}</main>
-        <Footer />
+        <ShopChrome>
+          <Footer />
+        </ShopChrome>
       </body>
     </html>
   )

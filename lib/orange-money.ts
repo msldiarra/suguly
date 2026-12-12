@@ -166,7 +166,12 @@ export async function handleOrangeMoneyNotification(
   })
 
   if (!order) {
-    console.warn(`Orange Money notification: Order not found for token ${notif_token}`)
+    // Pas une commande boutique : peut-être une réservation d'écran.
+    const { handleAdBookingNotification } = await import('./ecran-db')
+    const handled = await handleAdBookingNotification(payload)
+    if (!handled) {
+      console.warn('Orange Money notification: no order or booking found for this token')
+    }
     return
   }
 
@@ -178,12 +183,14 @@ export async function handleOrangeMoneyNotification(
         omTransactionId: txnid,
       },
     })
-  } else {
-    await prisma.order.update({
-      where: { id: order.id },
+  } else if (status === 'FAILED' || status === 'EXPIRED') {
+    // Ne jamais repasser en échec une commande déjà payée.
+    await prisma.order.updateMany({
+      where: { id: order.id, paymentStatus: { not: 'PAID' } },
       data: {
         paymentStatus: 'PAYMENT_FAILED',
       },
     })
   }
+  // PENDING / INITIATED : statuts intermédiaires, on attend le résultat final.
 }

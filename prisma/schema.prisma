@@ -110,3 +110,30 @@ model OrderNote {
 
   @@index([orderId])
 }
+
+// Réservation d'un espace publicitaire sur écran LED (suguly.com/ecran)
+model AdBooking {
+  id              Int      @id @default(autoincrement())
+  reference       String   @unique
+  formula         String
+  startDate       DateTime
+  endDate         DateTime
+  amount          Int
+  whatsapp        String
+  omPhone         String?
+  contentType     String
+  messageText     String?
+  imageData       Bytes?
+  imageMime       String?
+  imageName       String?
+  paymentStatus   String   @default("PENDING")
+  contentStatus   String   @default("PENDING")
+  omTransactionId String?
+  omPayToken      String?
+  omNotifToken    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([omNotifToken])
+  @@index([paymentStatus, startDate])
+}
