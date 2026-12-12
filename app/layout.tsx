@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from 'next'
 import Script from 'next/script'
+// Polices servies par le site lui-même : pas de dépendance à un serveur externe.
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/inter/latin-400.css'
+import '@fontsource/inter/latin-500.css'
+import '@fontsource/inter/latin-700.css'
 import './globals.css'
 
 export const metadata: Metadata = {
