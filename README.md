@@ -18,6 +18,23 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
 5. `/admin` liste les réservations payées, donne accès au visuel et permet de valider,
    refuser ou marquer « diffusé ». Connexion par mot de passe sur `/admin/connexion`.
 
+6. À chaque paiement confirmé, une alerte part vers l'exploitant (Telegram et/ou e-mail,
+   selon les variables définies).
+7. `/conditions` présente les conditions de diffusion, d'annulation et de remboursement.
+
+## Protections
+
+- Limite d'envois du formulaire par adresse IP (10 par 10 minutes, 60 par jour) et champ piège.
+- Limite d'essais sur la connexion administrateur (8 par quart d'heure).
+- Les images des réservations jamais payées sont effacées après 24 heures.
+- Les compteurs sont en mémoire : ils repartent à zéro à chaque redémarrage.
+
+## Mesure
+
+Le parcours envoie des événements Google Analytics : `select_formula`, `begin_checkout`,
+`payment_redirect`, `payment_cancelled`, `purchase`, `payment_failed`. La page `/admin`
+affiche aussi le nombre de réservations commencées, payées et le montant encaissé.
+
 ## Organisation du code
 
 | Fichier | Rôle |
@@ -27,6 +44,9 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
 | `lib/orange-money-webpay.ts` | Appels à l'API Orange Money Web Payment |
 | `lib/admin-auth.ts` | Mot de passe administrateur et cookie de session signé |
 | `lib/ecran-config.ts` | Fiche de l'écran et numéro du service client |
+| `lib/notify.ts` | Alerte à l'exploitant quand une réservation est payée |
+| `lib/rate-limit.ts` | Limite d'envois par adresse IP |
+| `lib/track.ts` | Événements de mesure du parcours |
 | `components/ecran/BookingForm.tsx` | Formulaire de réservation |
 
 Les prix sont toujours recalculés côté serveur.
@@ -53,10 +73,9 @@ ne supprime leurs données. Seule la table `AdBooking` est utilisée.
 
 ## Hors périmètre de cette version
 
-- Vidéo, limite de places par jour, suivi client détaillé.
+- Vidéo, limite de places par jour, reprise d'un paiement interrompu.
 - Remboursements et demandes particulières : traités par le service client WhatsApp.
 - Envoi automatique de messages WhatsApp au client.
-- Limitation du nombre de requêtes sur le formulaire et sur la connexion administrateur.
 - Les images sont stockées en base : suffisant pour un test, pas pour du volume.
 
 ## Non testé contre Orange

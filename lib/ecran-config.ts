@@ -3,10 +3,12 @@
 
 export function getScreenInfo() {
   return {
-    name: process.env.ECRAN_NOM || 'Écran LED Suguly, Bamako',
-    landmark: process.env.ECRAN_REPERE || '',
+    name: process.env.ECRAN_NOM || 'Avenue de l’OUA, Halles de Bamako',
+    landmark:
+      process.env.ECRAN_REPERE ||
+      'Au carrefour des Halles de Bamako, visible en roulant vers le rond-point de la Tour de l’Afrique.',
     hours: process.env.ECRAN_HORAIRES || '',
-    mapUrl: process.env.ECRAN_CARTE_URL || '',
+    mapUrl: process.env.ECRAN_CARTE_URL || 'https://maps.app.goo.gl/ixPiqJdDVmpwY32NA',
     photoUrl: process.env.ECRAN_PHOTO_URL || '',
   }
 }

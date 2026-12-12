@@ -4,6 +4,7 @@ import { randomInt } from 'crypto'
 import { prisma } from './db'
 import { createWebPayment, getTransactionStatus, type TransactionStatus } from './orange-money-webpay'
 import type { FormulaId } from './ecran'
+import { notifyPaidBooking } from './notify'
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
 
@@ -85,10 +86,28 @@ export async function startAdBookingPayment(booking: { id: number; reference: st
 
 async function applyPaymentStatus(bookingId: number, status: TransactionStatus, txnid: string | null) {
   if (status === 'SUCCESS') {
-    await prisma.adBooking.update({
-      where: { id: bookingId },
+    // updateMany + condition : seul le premier passage à « payé » déclenche l'alerte,
+    // même si la notification Orange et la vérification de statut arrivent toutes les deux.
+    const changed = await prisma.adBooking.updateMany({
+      where: { id: bookingId, paymentStatus: { not: 'PAID' } },
       data: { paymentStatus: 'PAID', ...(txnid ? { omTransactionId: txnid } : {}) },
     })
+    if (changed.count > 0) {
+      const booking = await prisma.adBooking.findUnique({
+        where: { id: bookingId },
+        select: {
+          reference: true,
+          formula: true,
+          startDate: true,
+          amount: true,
+          whatsapp: true,
+          contentType: true,
+          messageText: true,
+          omTransactionId: true,
+        },
+      })
+      if (booking) notifyPaidBooking(booking)
+    }
   } else if (status === 'FAILED' || status === 'EXPIRED') {
     // Ne jamais repasser en échec une réservation déjà payée.
     await prisma.adBooking.updateMany({
@@ -189,4 +208,28 @@ export async function getAdBookingImage(reference: string) {
     where: { reference },
     select: { imageData: true, imageMime: true, imageName: true },
   })
+}
+
+const STALE_UNPAID_HOURS = 24
+
+/** Libère la place prise par les images de réservations jamais payées. */
+export async function purgeStaleUnpaidImages(now: Date = new Date()): Promise<void> {
+  const limit = new Date(now.getTime() - STALE_UNPAID_HOURS * 60 * 60 * 1000)
+  await prisma.adBooking.updateMany({
+    where: { paymentStatus: { not: 'PAID' }, createdAt: { lt: limit }, imageData: { not: null } },
+    data: { imageData: null },
+  })
+}
+
+export async function getAdBookingStats() {
+  const grouped = await prisma.adBooking.groupBy({ by: ['paymentStatus'], _count: { _all: true }, _sum: { amount: true } })
+  const find = (status: string) => grouped.find((g) => g.paymentStatus === status)
+  const total = grouped.reduce((sum, g) => sum + g._count._all, 0)
+  return {
+    total,
+    paid: find('PAID')?._count._all ?? 0,
+    pending: find('PENDING')?._count._all ?? 0,
+    failed: find('PAYMENT_FAILED')?._count._all ?? 0,
+    revenue: find('PAID')?._sum.amount ?? 0,
+  }
 }

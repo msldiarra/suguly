@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { isAdmin } from '@/lib/admin-auth'
 import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from '@/lib/ecran'
-import { listAdBookingsForAdmin } from '@/lib/ecran-db'
+import { getAdBookingStats, listAdBookingsForAdmin } from '@/lib/ecran-db'
 import { logout, updateContentStatus } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -35,7 +35,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { tou
   if (!isAdmin()) redirect('/admin/connexion')
 
   const showAll = searchParams?.tous === '1'
-  const all = await listAdBookingsForAdmin()
+  const [all, stats] = await Promise.all([listAdBookingsForAdmin(), getAdBookingStats()])
   const bookings = showAll ? all : all.filter((b) => b.paymentStatus === 'PAID')
 
   return (
@@ -54,6 +54,25 @@ export default async function AdminPage({ searchParams }: { searchParams?: { tou
           {showAll ? 'Voir seulement les payées' : 'Voir aussi les non payées'}
         </a>
       </p>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 text-sm">
+        <div className="bg-white border border-[#D1D1D1] rounded-xl p-3">
+          <div className="text-[#6B6B6B]">Réservations commencées</div>
+          <div className="text-xl font-bold">{stats.total}</div>
+        </div>
+        <div className="bg-white border border-[#D1D1D1] rounded-xl p-3">
+          <div className="text-[#6B6B6B]">Payées</div>
+          <div className="text-xl font-bold">{stats.paid}</div>
+        </div>
+        <div className="bg-white border border-[#D1D1D1] rounded-xl p-3">
+          <div className="text-[#6B6B6B]">Non abouties</div>
+          <div className="text-xl font-bold">{stats.pending + stats.failed}</div>
+        </div>
+        <div className="bg-white border border-[#D1D1D1] rounded-xl p-3">
+          <div className="text-[#6B6B6B]">Encaissé</div>
+          <div className="text-xl font-bold">{formatFcfa(stats.revenue)}</div>
+        </div>
+      </div>
 
       {bookings.length === 0 ? <p>Aucune réservation pour le moment.</p> : null}
 

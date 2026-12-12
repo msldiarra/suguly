@@ -1,13 +1,18 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ADMIN_COOKIE, checkAdminPassword, createAdminSession, isAdmin, isAdminConfigured } from '@/lib/admin-auth'
+import { clientIp, rateLimit } from '@/lib/rate-limit'
 import { CONTENT_STATUSES, setAdBookingContentStatus, type ContentStatus } from '@/lib/ecran-db'
 
 export async function login(formData: FormData): Promise<void> {
   if (!isAdminConfigured()) redirect('/admin/connexion?erreur=config')
+
+  // 8 essais par quart d'heure et par adresse IP.
+  const attempt = rateLimit(`login:${clientIp(headers())}`, 8, 15 * 60 * 1000)
+  if (!attempt.allowed) redirect('/admin/connexion?erreur=limite')
 
   const password = formData.get('password')
   // Petit délai fixe pour ralentir les essais en série.

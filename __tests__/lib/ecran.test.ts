@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   FORMULAS,
+  CALENDAR_START_DAYS,
   addDays,
   bookingPeriod,
+  calendarLength,
   describePeriod,
   formatFcfa,
   isFormulaId,
@@ -80,5 +82,21 @@ describe('formatFcfa', () => {
     expect(formatFcfa(5000)).toBe('5 000 F')
     expect(formatFcfa(90000)).toBe('90 000 F')
     expect(formatFcfa(100)).toBe('100 F')
+  })
+})
+
+describe('calendrier', () => {
+  it('affiche trois semaines par défaut', () => {
+    expect(CALENDAR_START_DAYS).toBe(21)
+    expect(calendarLength('PRO_JOUR', 1)).toBe(21)
+    expect(calendarLength('PERSO', 21)).toBe(21)
+  })
+
+  it('s’allonge pour montrer les 7 jours d’une semaine réservée', () => {
+    // Semaine commençant au 11e jour : se termine au 17e, déjà visible.
+    expect(calendarLength('PRO_SEMAINE', 11)).toBe(21)
+    // Semaine commençant au 18e jour : se termine au 24e, il faut une 4e ligne.
+    expect(calendarLength('PRO_SEMAINE', 18)).toBe(28)
+    expect(calendarLength('PRO_SEMAINE', 21)).toBe(28)
   })
 })

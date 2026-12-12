@@ -7,14 +7,18 @@ import {
   FORMULA_ORDER,
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
+  CALENDAR_START_DAYS,
   addDays,
+  calendarLength,
   describePeriod,
   formatFcfa,
+  monthShort,
   normalizeMaliPhone,
   parseIsoDate,
   toIsoDate,
   type FormulaId,
 } from '@/lib/ecran'
+import { track } from '@/lib/track'
 
 export interface ScreenInfo {
   name: string
@@ -66,6 +70,7 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
   const [whatsapp, setWhatsapp] = useState('')
   const [sameNumber, setSameNumber] = useState(true)
   const [omPhone, setOmPhone] = useState('')
+  const [website, setWebsite] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(
     cancelled ? 'Paiement annulé. Vous pouvez reprendre votre réservation.' : null
@@ -77,6 +82,10 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
   const period = describePeriod(formula, startDate)
   const total = formatFcfa(current.price)
   const waLink = `https://wa.me/${supportWhatsapp}`
+
+  useEffect(() => {
+    if (cancelled) track('payment_cancelled')
+  }, [cancelled])
 
   useEffect(() => {
     if (!file) {
@@ -123,17 +132,21 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
     if (!sameNumber) body.set('omPhone', omPhone)
     if (mode === 'IMAGE' && file) body.set('image', file)
     if (mode === 'TEXT') body.set('text', text.trim())
+    body.set('website', website)
 
     setSubmitting(true)
     setError(null)
+    track('begin_checkout', { formula, value: current.price, currency: 'XOF', content: mode })
     try {
       const res = await fetch('/api/reservations', { method: 'POST', body })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.paymentUrl) {
+        track('checkout_error', { formula, status: res.status })
         setError(data.error || 'Une erreur est survenue. Veuillez réessayer.')
         setSubmitting(false)
         return
       }
+      track('payment_redirect', { formula, value: current.price, currency: 'XOF' })
       window.location.href = data.paymentUrl
     } catch {
       setError('Connexion impossible. Vérifiez votre réseau et réessayez.')
@@ -192,7 +205,10 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
                 key={id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setFormula(id)}
+                onClick={() => {
+                  setFormula(id)
+                  track('select_formula', { formula: id, value: f.price })
+                }}
                 className={`w-full text-left border-2 border-[#101014] rounded-xl p-3.5 flex items-start gap-3 ${
                   on ? 'bg-[#FFD500]' : 'bg-white'
                 }`}
@@ -245,23 +261,34 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
         <section className={CARD}>
           <StepTitle>Choisissez votre date</StepTitle>
           <div className="grid grid-cols-7 gap-1.5">
-            {Array.from({ length: 14 }, (_, i) => i + 1).map((offset) => {
+            {Array.from({ length: calendarLength(formula, dayOffset) }, (_, i) => i + 1).map((offset) => {
               const d = addDays(todayDate, offset)
               const on = offset === dayOffset
-              const inRange = formula === 'PRO_SEMAINE' && offset > dayOffset && offset < dayOffset + 7
+              const inRange = offset > dayOffset && offset < dayOffset + current.days
+              // Au-delà des jours proposés, les cases ne servent qu'à montrer la fin de la période.
+              const selectable = offset <= CALENDAR_START_DAYS
+              const showMonth = offset === 1 || d.getUTCDate() === 1
               return (
                 <button
                   key={offset}
                   type="button"
+                  disabled={!selectable}
                   aria-pressed={on}
-                  aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()}`}
+                  aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthShort(d)}`}
                   onClick={() => setDayOffset(offset)}
-                  className={`min-h-[54px] py-1 border-2 border-[#101014] rounded-[10px] flex flex-col items-center justify-center gap-0.5 ${
-                    on ? 'bg-[#101014] text-[#FFD500]' : inRange ? 'bg-[#FFD500]' : 'bg-white'
+                  className={`min-h-[58px] py-1 border-2 rounded-[10px] flex flex-col items-center justify-center ${
+                    on
+                      ? 'bg-[#101014] text-[#FFD500] border-[#101014]'
+                      : inRange
+                        ? 'bg-[#FFD500] border-[#101014]'
+                        : selectable
+                          ? 'bg-white border-[#101014]'
+                          : 'bg-[#F4F3EE] border-[#C9C8C2] text-[#6B6B73]'
                   }`}
                 >
-                  <span className="text-[11px] font-bold">{WEEKDAYS[d.getUTCDay()]}</span>
-                  <span className="text-[17px] font-bold">{d.getUTCDate()}</span>
+                  <span className="text-[11px] font-bold leading-tight">{WEEKDAYS[d.getUTCDay()]}</span>
+                  <span className="text-[17px] font-bold leading-tight">{d.getUTCDate()}</span>
+                  <span className="text-[10px] font-bold leading-tight min-h-[12px]">{showMonth ? monthShort(d) : ''}</span>
                 </button>
               )
             })}
@@ -420,6 +447,19 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
             code de paiement Orange Money. Il est valable 2 minutes.
           </p>
 
+          <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+            <label htmlFor="website">Ne pas remplir</label>
+            <input
+              id="website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </div>
+
           {error ? (
             <p role="alert" className="m-0 text-[15px] font-bold text-[#B00020]">
               {error}
@@ -441,7 +481,11 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
             <li>Vous recevez une photo de votre message à l’écran le jour J.</li>
           </ul>
           <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
-            Annulation, remboursement ou autre demande : écrivez à notre service client sur{' '}
+            En payant, vous acceptez nos{' '}
+            <a href="/conditions" className="font-bold underline">
+              conditions de diffusion
+            </a>
+            . Annulation, remboursement ou autre demande : écrivez à notre service client sur{' '}
             <a href={waLink} target="_blank" rel="noopener noreferrer" className="font-bold underline">
               WhatsApp
             </a>
@@ -454,6 +498,11 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
             suguly
           </div>
           <div>Un service de Nivel SARL</div>
+          <div>
+            <a href="/conditions" className="underline">
+              Conditions de diffusion et de remboursement
+            </a>
+          </div>
           <div>
             Service client WhatsApp :{' '}
             <a href={waLink} target="_blank" rel="noopener noreferrer" className="font-bold underline">

@@ -48,6 +48,12 @@ export default function AdminLoginPage({ searchParams }: { searchParams?: { erre
           </p>
         ) : null}
 
+        {error === 'limite' ? (
+          <p role="alert" className="m-0 text-[15px] font-bold text-[#B00020]">
+            Trop d’essais. Réessayez dans un quart d’heure.
+          </p>
+        ) : null}
+
         <button
           type="submit"
           disabled={!configured}

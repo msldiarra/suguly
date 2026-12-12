@@ -11,7 +11,8 @@ import {
   todayUtc,
   validateStartDate,
 } from '@/lib/ecran'
-import { createAdBooking, startAdBookingPayment } from '@/lib/ecran-db'
+import { createAdBooking, purgeStaleUnpaidImages, startAdBookingPayment } from '@/lib/ecran-db'
+import { clientIp, rateLimit } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,11 +38,32 @@ function bad(error: string, status = 400) {
   return NextResponse.json({ error }, { status })
 }
 
+// Limites par adresse IP. Elles restent larges : au Mali, beaucoup de clients mobiles
+// partagent la même adresse chez leur opérateur.
+const SHORT_LIMIT = { max: 10, windowMs: 10 * 60 * 1000 }
+const DAILY_LIMIT = { max: 60, windowMs: 24 * 60 * 60 * 1000 }
+
 export async function POST(req: Request) {
+  const ip = clientIp(req.headers)
+  const short = rateLimit(`booking:short:${ip}`, SHORT_LIMIT.max, SHORT_LIMIT.windowMs)
+  const daily = rateLimit(`booking:day:${ip}`, DAILY_LIMIT.max, DAILY_LIMIT.windowMs)
+  if (!short.allowed || !daily.allowed) {
+    const retryAfter = Math.max(short.retryAfterSeconds, daily.retryAfterSeconds)
+    return NextResponse.json(
+      { error: 'Trop de tentatives. Patientez quelques minutes, ou écrivez-nous sur WhatsApp.' },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+    )
+  }
+
   let form: FormData
   try {
     form = await req.formData()
   } catch {
+    return bad('Requête invalide.')
+  }
+
+  // Champ piège invisible pour les humains : un robot qui le remplit est ignoré.
+  if (typeof form.get('website') === 'string' && (form.get('website') as string).trim() !== '') {
     return bad('Requête invalide.')
   }
 
@@ -87,6 +109,9 @@ export async function POST(req: Request) {
   const period = bookingPeriod(formula, startDate)
 
   try {
+    // Nettoyage opportuniste : ne doit pas empêcher une réservation.
+    purgeStaleUnpaidImages().catch((error) => console.error('[ecran] purge failed:', error))
+
     const booking = await createAdBooking({
       formula,
       startDate: period.start,

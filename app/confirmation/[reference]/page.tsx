@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from '@/lib/ecran'
 import { getScreenInfo, getSupportWhatsapp } from '@/lib/ecran-config'
 import { getAdBookingWithFreshStatus } from '@/lib/ecran-db'
+import { ConfirmationTracker } from '@/components/ecran/ConfirmationTracker'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +42,10 @@ export default async function ConfirmationPage({ params }: { params: { reference
 
   const screen = getScreenInfo()
   const waLink = `https://wa.me/${getSupportWhatsapp()}`
+  const formulaTitle = FORMULAS[booking.formula].shortTitle
+  const periodText = describePeriod(booking.formula, booking.startDate)
+  const waMessage = `Bonjour, voici ma réservation Suguly.\nRéférence : ${booking.reference}\n${formulaTitle}\nDiffusion : ${periodText}`
+  const waReferenceLink = `${waLink}?text=${encodeURIComponent(waMessage)}`
   const paid = booking.paymentStatus === 'PAID'
   const failed = booking.paymentStatus === 'PAYMENT_FAILED'
   const rejected = booking.contentStatus === 'REJECTED'
@@ -56,6 +61,12 @@ export default async function ConfirmationPage({ params }: { params: { reference
 
   return (
     <div className="bg-[#F4F3EE] min-h-screen">
+      <ConfirmationTracker
+        reference={booking.reference}
+        formula={booking.formula}
+        amount={booking.amount}
+        status={paid ? 'paid' : failed ? 'failed' : 'pending'}
+      />
       <div className="w-full max-w-[480px] mx-auto text-[#101014] flex flex-col font-medium">
         <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-3">
           <div className="text-2xl text-[#FFD500]" style={ANTON}>
@@ -115,6 +126,24 @@ export default async function ConfirmationPage({ params }: { params: { reference
                 rembourser.
               </p>
             </section>
+          ) : null}
+
+          {paid ? (
+            <a
+              href={waReferenceLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[56px] rounded-xl bg-[#FFD500] text-[#101014] border-2 border-[#101014] text-xl uppercase flex items-center justify-center text-center px-3"
+              style={ANTON}
+            >
+              Envoyer ma référence sur WhatsApp
+            </a>
+          ) : null}
+          {paid ? (
+            <p className="m-0 px-1 text-sm leading-[1.45] text-[#3A3A44]">
+              Gardez une trace de votre réservation : ce bouton ouvre notre conversation WhatsApp avec votre référence
+              déjà écrite. C’est par là que vous recevrez l’aperçu et la photo de votre message à l’écran.
+            </p>
           ) : null}
 
           <Link

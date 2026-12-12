@@ -111,3 +111,21 @@ export function describePeriod(formula: FormulaId, start: Date): string {
   if (formula === 'PERSO') return `Le ${formatDateFr(start)}, 18 h–22 h`
   return `Le ${formatDateFr(start)}`
 }
+
+/** Nombre de jours proposés comme date de début dans le calendrier. */
+export const CALENDAR_START_DAYS = 21
+
+/**
+ * Nombre de cases à afficher dans le calendrier (multiple de 7) pour que toute la
+ * période réservée soit visible, y compris quand elle dépasse les jours proposés.
+ */
+export function calendarLength(formula: FormulaId, dayOffset: number): number {
+  const lastDay = dayOffset + FORMULAS[formula].days - 1
+  return Math.ceil(Math.max(CALENDAR_START_DAYS, lastDay) / 7) * 7
+}
+
+const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+
+export function monthShort(date: Date): string {
+  return MONTHS_SHORT[date.getUTCMonth()]
+}

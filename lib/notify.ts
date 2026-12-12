@@ -1,0 +1,86 @@
+// Alerte envoyée à l'exploitant quand une réservation est payée.
+// Deux canaux facultatifs, chacun actif seulement si ses variables sont définies :
+//  - Telegram (API HTTPS, fonctionne sur tous les plans Railway) ;
+//  - e-mail par SMTP (Railway bloque le SMTP sortant en dessous du plan Pro).
+// Une alerte qui échoue ne doit jamais faire échouer le paiement.
+
+import nodemailer from 'nodemailer'
+import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from './ecran'
+
+export interface PaidBookingSummary {
+  reference: string
+  formula: string
+  startDate: Date
+  amount: number
+  whatsapp: string
+  contentType: string
+  messageText: string | null
+  omTransactionId: string | null
+}
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+
+export function buildPaidBookingMessage(b: PaidBookingSummary): { subject: string; text: string } {
+  const formula = isFormulaId(b.formula) ? FORMULAS[b.formula].shortTitle : b.formula
+  const period = isFormulaId(b.formula) ? describePeriod(b.formula, b.startDate) : b.startDate.toISOString().slice(0, 10)
+  const content = b.contentType === 'IMAGE' ? 'Image à vérifier dans l’administration' : `Texte : « ${b.messageText ?? ''} »`
+
+  const lines = [
+    `Nouvelle réservation payée : ${b.reference}`,
+    `${formula} — ${formatFcfa(b.amount)}`,
+    `Diffusion : ${period}`,
+    content,
+    `Client WhatsApp : https://wa.me/223${b.whatsapp}`,
+    b.omTransactionId ? `Transaction Orange : ${b.omTransactionId}` : null,
+    `Administration : ${SITE_URL}/admin`,
+  ].filter((line): line is string => Boolean(line))
+
+  return { subject: `Suguly — réservation payée ${b.reference} (${formatFcfa(b.amount)})`, text: lines.join('\n') }
+}
+
+async function sendTelegram(text: string): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  const chatId = process.env.TELEGRAM_CHAT_ID
+  if (!token || !chatId) return
+
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+    signal: AbortSignal.timeout(8000),
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error(`Telegram ${response.status}`)
+}
+
+async function sendEmail(subject: string, text: string): Promise<void> {
+  const host = process.env.SMTP_HOST
+  const user = process.env.SMTP_USER
+  const pass = process.env.SMTP_PASSWORD
+  const to = process.env.NOTIFY_EMAIL_TO
+  if (!host || !user || !pass || !to) return
+
+  const port = Number(process.env.SMTP_PORT) || 587
+  const transport = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+  })
+  await transport.sendMail({ from: process.env.NOTIFY_EMAIL_FROM || user, to, subject, text })
+}
+
+/** Envoie les alertes en arrière-plan : n'attend pas et ne lève jamais d'erreur. */
+export function notifyPaidBooking(booking: PaidBookingSummary): void {
+  const { subject, text } = buildPaidBookingMessage(booking)
+  void Promise.allSettled([sendTelegram(text), sendEmail(subject, text)]).then((results) => {
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.error(`[notify] ${index === 0 ? 'Telegram' : 'e-mail'} : échec de l'alerte`, result.reason)
+      }
+    })
+  })
+}
