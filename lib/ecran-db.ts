@@ -61,8 +61,8 @@ export async function startAdBookingPayment(booking: { id: number; reference: st
     const payment = await createWebPayment({
       orderId: booking.reference,
       amount: booking.amount,
-      returnUrl: `${SITE_URL}/ecran/confirmation/${booking.reference}`,
-      cancelUrl: `${SITE_URL}/ecran?annule=1`,
+      returnUrl: `${SITE_URL}/confirmation/${booking.reference}`,
+      cancelUrl: `${SITE_URL}/?annule=1`,
       notifUrl: `${SITE_URL}/api/payments/orangemoney/notify`,
       reference: 'Suguly',
     })

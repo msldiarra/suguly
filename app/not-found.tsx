@@ -2,13 +2,15 @@ import Link from 'next/link'
 
 export default function NotFound() {
   return (
-    <div className="max-w-lg mx-auto py-20 px-4 text-center">
-      <p className="font-head text-6xl font-black text-primary mb-4">404</p>
-      <h1 className="font-head text-2xl font-extrabold mb-2">Page introuvable</h1>
-      <p className="text-text-light text-sm mb-6">La page que vous cherchez n&apos;existe pas.</p>
-      <Link href="/" className="inline-block px-7 py-3 bg-primary text-white rounded-xl font-extrabold text-sm">
-        Retour à l&apos;accueil
-      </Link>
+    <div className="min-h-screen bg-[#F4F3EE] text-[#101014] flex items-center justify-center px-4">
+      <div className="max-w-md text-center flex flex-col items-center gap-3">
+        <p className="m-0 text-6xl font-bold">404</p>
+        <h1 className="m-0 text-2xl font-bold">Page introuvable</h1>
+        <p className="m-0 text-[15px] text-[#3A3A44]">La page que vous cherchez n’existe pas.</p>
+        <Link href="/" className="mt-2 inline-block px-7 py-3 bg-[#101014] text-[#FFD500] rounded-xl font-bold">
+          Retour à la réservation
+        </Link>
+      </div>
     </div>
   )
 }

@@ -127,7 +127,7 @@ export function BookingForm({ today, screen, cancelled, supportWhatsapp }: Props
     setSubmitting(true)
     setError(null)
     try {
-      const res = await fetch('/api/ecran/reservations', { method: 'POST', body })
+      const res = await fetch('/api/reservations', { method: 'POST', body })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.paymentUrl) {
         setError(data.error || 'Une erreur est survenue. Veuillez réessayer.')

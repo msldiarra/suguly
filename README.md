@@ -1,0 +1,65 @@
+# Suguly
+
+Réservation d'espaces publicitaires sur écran LED à Bamako, avec paiement Orange Money.
+Un service de Nivel SARL.
+
+L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
+
+## Parcours
+
+1. `/` : le client choisit une formule, une date, envoie une image (JPG/PNG, 5 Mo max)
+   ou écrit un texte, puis donne son numéro WhatsApp.
+2. `POST /api/reservations` crée la réservation (table `AdBooking`) et le paiement
+   Orange Money, puis renvoie l'adresse de paiement.
+3. Orange redirige le client vers `/confirmation/<référence>` et notifie
+   `/api/payments/orangemoney/notify`.
+4. Si la notification tarde, la page de confirmation interroge Orange
+   (`transactionstatus`) pour mettre à jour le paiement.
+5. `/admin` liste les réservations payées, donne accès au visuel et permet de valider,
+   refuser ou marquer « diffusé ». Connexion par mot de passe sur `/admin/connexion`.
+
+## Organisation du code
+
+| Fichier | Rôle |
+| --- | --- |
+| `lib/ecran.ts` | Formules, tarifs, dates, numéros : règles pures, testées |
+| `lib/ecran-db.ts` | Réservations en base et suivi du paiement |
+| `lib/orange-money-webpay.ts` | Appels à l'API Orange Money Web Payment |
+| `lib/admin-auth.ts` | Mot de passe administrateur et cookie de session signé |
+| `lib/ecran-config.ts` | Fiche de l'écran et numéro du service client |
+| `components/ecran/BookingForm.tsx` | Formulaire de réservation |
+
+Les prix sont toujours recalculés côté serveur.
+
+## Configuration
+
+Voir `.env.example`. En production il faut au minimum : `DATABASE_URL`,
+`NEXT_PUBLIC_SITE_URL`, les variables `OM_*`, `ADMIN_PASSWORD` et `SESSION_SECRET`.
+
+## Commandes
+
+```bash
+npm run dev      # développement
+npm test         # tests
+npm run build    # compilation
+```
+
+Le déploiement Railway (`railway.json`) applique les migrations avant de démarrer.
+
+## Base de données
+
+Le schéma garde les tables de l'ancienne boutique, inutilisées, pour qu'aucune migration
+ne supprime leurs données. Seule la table `AdBooking` est utilisée.
+
+## Hors périmètre de cette version
+
+- Vidéo, limite de places par jour, suivi client détaillé.
+- Remboursements et demandes particulières : traités par le service client WhatsApp.
+- Envoi automatique de messages WhatsApp au client.
+- Limitation du nombre de requêtes sur le formulaire et sur la connexion administrateur.
+- Les images sont stockées en base : suffisant pour un test, pas pour du volume.
+
+## Non testé contre Orange
+
+L'appel `transactionstatus` (chemin dérivé de `OM_WEBPAY_PATH`) et la réception de la
+notification n'ont pas pu être essayés hors production. À vérifier au premier paiement réel.

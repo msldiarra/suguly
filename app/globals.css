@@ -2,26 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
-
-:root {
-  --primary: #4F674E;
-  --primary-dark: #3D4F3C;
-  --primary-light: #F0F4F0;
-  --accent: #D2AF78;
-  --bg-ivoire: #FDF9F4;
-  --font-inter: 'Inter', sans-serif;
-  --font-outfit: 'Outfit', sans-serif;
-}
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap');
 
 * {
   box-sizing: border-box;
 }
 
 body {
-  background: var(--bg-ivoire);
-  color: #1F1F1F;
-  font-family: var(--font-inter);
+  background: #f4f3ee;
+  color: #101014;
+  font-family: 'Inter', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -29,30 +19,5 @@ input,
 select,
 textarea,
 button {
-  font-family: var(--font-inter);
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #d4c9be;
-  border-radius: 99px;
-}
-
-.scrollbar-none {
-  scrollbar-width: none;
-}
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
-
-@layer utilities {
-  .font-head {
-    font-family: var(--font-outfit);
-  }
+  font-family: inherit;
 }

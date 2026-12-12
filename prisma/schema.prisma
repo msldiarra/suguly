@@ -7,6 +7,12 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ---------------------------------------------------------------------------
+// Tables de l'ancienne boutique en ligne (code archivé sur la branche
+// `archive/boutique`). Elles ne sont plus utilisées par l'application, mais
+// restent déclarées ici pour qu'aucune migration ne supprime leurs données.
+// ---------------------------------------------------------------------------
+
 enum UserRole {
   CUSTOMER
   SHOPPER
@@ -111,7 +117,9 @@ model OrderNote {
   @@index([orderId])
 }
 
-// Réservation d'un espace publicitaire sur écran LED (suguly.com/ecran)
+// ---------------------------------------------------------------------------
+// Application actuelle : réservation d'un espace publicitaire sur écran LED.
+// ---------------------------------------------------------------------------
 model AdBooking {
   id              Int      @id @default(autoincrement())
   reference       String   @unique
