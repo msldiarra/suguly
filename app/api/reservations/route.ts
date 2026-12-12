@@ -15,6 +15,24 @@ import { createAdBooking, startAdBookingPayment } from '@/lib/ecran-db'
 
 export const dynamic = 'force-dynamic'
 
+interface UploadedFile {
+  size: number
+  type: string
+  name?: string
+  arrayBuffer(): Promise<ArrayBuffer>
+}
+
+// On ne teste pas `instanceof File` : cette classe globale n'existe pas sous Node 18.
+function isUploadedFile(value: unknown): value is UploadedFile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as UploadedFile).arrayBuffer === 'function' &&
+    typeof (value as UploadedFile).size === 'number' &&
+    typeof (value as UploadedFile).type === 'string'
+  )
+}
+
 function bad(error: string, status = 400) {
   return NextResponse.json({ error }, { status })
 }
@@ -49,7 +67,7 @@ export async function POST(req: Request) {
   const file = form.get('image')
 
   let image: { data: Buffer; mime: string; name: string } | null = null
-  if (file instanceof File && file.size > 0) {
+  if (isUploadedFile(file) && file.size > 0) {
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       return bad('Format non accepté. Envoyez une image JPG ou PNG.')
     }
@@ -59,7 +77,7 @@ export async function POST(req: Request) {
     image = {
       data: Buffer.from(await file.arrayBuffer()),
       mime: file.type,
-      name: file.name.slice(0, 120),
+      name: (typeof file.name === 'string' ? file.name : 'image').slice(0, 120),
     }
   }
 
