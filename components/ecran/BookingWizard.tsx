@@ -25,6 +25,7 @@ import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
 import { track } from '@/lib/track'
 import { Logo } from './Logo'
+import { PanelPhoto } from './PanelPhoto'
 import { ScreenPreview } from './ScreenPreview'
 
 export interface ScreenInfo {
@@ -379,12 +380,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 <figcaption className="text-sm text-[#D9D9DE]">L’écran : {screen.name}</figcaption>
               </figure>
             ) : (
-              <div className="bg-[#F4F3EE] rounded-xl px-3 pt-3 pb-2 lg:px-5 lg:pt-5 lg:pb-3 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
-                <ScreenPreview
-                  text={exampleUrl ? '' : EXAMPLES[example].text}
-                  imageUrl={exampleUrl}
-                  caption={`Exemple · Écran : ${screen.name}`}
-                />
+              <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+                <PanelPhoto messageUrl={exampleUrl} caption={`Illustration · Écran : ${screen.name}`} />
               </div>
             )}
 
