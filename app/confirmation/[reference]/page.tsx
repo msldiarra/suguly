@@ -5,6 +5,7 @@ import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from '@/lib/ecran'
 import { getScreenInfo, getSupportWhatsapp } from '@/lib/ecran-config'
 import { getAdBookingWithFreshStatus } from '@/lib/ecran-db'
 import { ConfirmationTracker } from '@/components/ecran/ConfirmationTracker'
+import { Logo } from '@/components/ecran/Logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,9 +70,7 @@ export default async function ConfirmationPage({ params }: { params: { reference
       />
       <div className="w-full max-w-[480px] mx-auto text-[#101014] flex flex-col font-medium">
         <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-3">
-          <div className="text-2xl text-[#FFD500]" style={ANTON}>
-            suguly
-          </div>
+          <Logo size={26} />
           <h1 className="m-0 text-[40px] leading-[1.08] uppercase" style={ANTON}>
             {title}
           </h1>

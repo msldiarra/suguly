@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { MAX_TEXT_LENGTH } from '@/lib/ecran'
 import { getSupportWhatsapp } from '@/lib/ecran-config'
+import { Logo } from '@/components/ecran/Logo'
 
 export const metadata: Metadata = {
   title: 'Conditions de diffusion',
@@ -29,8 +30,8 @@ export default function ConditionsPage() {
     <div className="bg-[#F4F3EE] min-h-screen">
       <div className="w-full max-w-[480px] mx-auto text-[#101014] flex flex-col font-medium">
         <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-2.5">
-          <Link href="/" className="text-2xl text-[#FFD500]" style={ANTON}>
-            suguly
+          <Link href="/" className="self-start">
+            <Logo size={26} />
           </Link>
           <h1 className="m-0 text-[36px] leading-[1.1] uppercase" style={ANTON}>
             Conditions de diffusion

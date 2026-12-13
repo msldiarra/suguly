@@ -22,6 +22,7 @@ import {
 import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
 import { track } from '@/lib/track'
+import { Logo } from './Logo'
 import { ScreenPreview } from './ScreenPreview'
 
 export interface ScreenInfo {
@@ -328,9 +329,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
       {step === 0 ? (
         <>
           <header className="bg-[#101014] text-white px-5 pt-4 pb-5 flex flex-col gap-3">
-            <div className="text-2xl text-[#FFD500]" style={ANTON}>
-              suguly
-            </div>
+            <Logo size={26} />
             <h1 className="m-0 text-[36px] leading-[1.08] uppercase" style={ANTON}>
               Votre message.
               <br />
@@ -452,9 +451,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 </svg>
                 Retour
               </button>
-              <div className="text-xl text-[#FFD500]" style={ANTON}>
-                suguly
-              </div>
+              <Logo size={21} />
             </div>
             <div className="flex flex-col gap-1.5">
               <div className="text-sm font-bold text-[#D9D9DE]">
