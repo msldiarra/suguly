@@ -41,6 +41,10 @@ export const FORMULAS: Record<FormulaId, Formula> = {
 
 export const FORMULA_ORDER: FormulaId[] = ['PERSO', 'PRO_JOUR', 'PRO_SEMAINE']
 
+// Résolution réelle de l'écran LED (pixels).
+export const SCREEN_WIDTH = 576
+export const SCREEN_HEIGHT = 320
+
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png']
 export const MAX_TEXT_LENGTH = 120

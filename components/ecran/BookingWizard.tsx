@@ -7,6 +7,8 @@ import {
   FORMULAS,
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
   addDays,
   calendarRange,
   describePeriod,
@@ -53,6 +55,9 @@ const INPUT =
 const PRIMARY =
   'w-full min-h-[58px] rounded-xl bg-[#101014] text-[#FFD500] text-[22px] uppercase flex items-center justify-center disabled:opacity-60'
 const CHOICE = 'w-full text-left border-2 border-[#101014] rounded-xl p-4 flex items-center gap-3'
+const SCREEN_RATIO = SCREEN_WIDTH / SCREEN_HEIGHT
+const SCREEN_SIZE = `${SCREEN_WIDTH} × ${SCREEN_HEIGHT} px`
+const SCREEN_SIZE_2X = `${SCREEN_WIDTH * 2} × ${SCREEN_HEIGHT * 2} px`
 const DRAFT_KEY = 'suguly:brouillon'
 const EXAMPLES: Array<{ text: string; style: MessageStyleId }> = [
   { text: 'Joyeux anniversaire Awa !', style: 'festif' },
@@ -342,7 +347,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const previewText = mode === 'TEXT' && !renderedUrl ? text : ''
   const previewImage = mode === 'IMAGE' ? previewUrl : renderedUrl
   const ratio = imageSize ? imageSize.width / imageSize.height : null
-  const offFormat = ratio !== null && Math.abs(ratio - 16 / 9) > 0.06
+  const offFormat = ratio !== null && Math.abs(ratio - SCREEN_RATIO) > 0.06
 
   return (
     <div ref={topRef} className="w-full max-w-[480px] lg:max-w-none mx-auto bg-[#F4F3EE] text-[#101014] flex flex-col font-medium min-h-screen">
@@ -369,7 +374,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 <img
                   src={screen.photoUrl}
                   alt={`L’écran géant : ${screen.name}`}
-                  className="w-full aspect-video object-cover rounded-xl"
+                  className="w-full aspect-[9/5] object-cover rounded-xl"
                 />
                 <figcaption className="text-sm text-[#D9D9DE]">L’écran : {screen.name}</figcaption>
               </figure>
@@ -474,7 +479,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   <strong className="font-bold">{formatFcfa(FORMULAS.PRO_JOUR.price)}</strong> la journée ·{' '}
                   <strong className="font-bold">{formatFcfa(FORMULAS.PRO_SEMAINE.price)}</strong> les 7 jours
                 </li>
-                <li>Visuel au format paysage 16:9, 1920 × 1080 px conseillé.</li>
+                <li>
+                  Visuel en paysage : {SCREEN_SIZE}, ou {SCREEN_SIZE_2X}.
+                </li>
                 <li>JPG ou PNG, 5 Mo maximum.</li>
               </ul>
               <button
@@ -716,13 +723,14 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         </span>
                       </label>
                       <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
-                        Format de l’écran : paysage 16:9. Taille conseillée : 1920 × 1080 px. Texte gros et court, il se
-                        lit de loin.
+                        Format de l’écran : paysage, {SCREEN_SIZE}. Préparez votre visuel à cette taille ou au double (
+                        {SCREEN_SIZE_2X}). Texte gros et court : l’écran a peu de points, les petits détails
+                        disparaissent.
                       </p>
                       {offFormat ? (
                         <p className="m-0 text-sm leading-[1.45] font-bold text-[#8A4B00]">
-                          Votre image n’est pas au format 16:9 : elle passera avec des bandes noires{' '}
-                          {ratio !== null && ratio < 16 / 9 ? 'sur les côtés' : 'en haut et en bas'}. Vérifiez l’aperçu.
+                          Votre image n’est pas aux proportions de l’écran : elle passera avec des bandes noires{' '}
+                          {ratio !== null && ratio < SCREEN_RATIO ? 'sur les côtés' : 'en haut et en bas'}. Vérifiez l’aperçu.
                         </p>
                       ) : null}
                       </div>

@@ -26,9 +26,9 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
 ## Messages écrits
 
 Un message écrit est dessiné dans le navigateur, dans l'un des quatre modèles, en image
-PNG de 1280 × 720. Cette image sert d'aperçu et est envoyée avec la réservation : c'est
-le fichier à diffuser, sans mise en forme manuelle. Le format 16:9 est une hypothèse à
-ajuster dans `lib/render-message.ts` selon la résolution réelle de l'écran.
+PNG de 1152 × 640 (deux fois la résolution de l'écran, 576 × 320). Cette image sert d'aperçu et est envoyée avec la réservation : c'est
+le fichier à diffuser, sans mise en forme manuelle. La résolution de l'écran est définie
+dans `lib/ecran.ts` (`SCREEN_WIDTH`, `SCREEN_HEIGHT`).
 
 ## Protections
 

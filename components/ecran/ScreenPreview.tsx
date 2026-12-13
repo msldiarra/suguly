@@ -21,7 +21,7 @@ export function ScreenPreview({ text, imageUrl, caption, placeholder }: Props) {
     <figure className="m-0 flex flex-col items-center gap-2">
       <div className="w-full rounded-[14px] bg-[#101014] p-2.5 shadow-[0_10px_0_-4px_#C9C8C2]">
         <div
-          className="relative w-full aspect-video overflow-hidden rounded-md bg-[#0B0B0F] flex items-center justify-center"
+          className="relative w-full aspect-[9/5] overflow-hidden rounded-md bg-[#0B0B0F] flex items-center justify-center"
           style={{
             backgroundImage: 'radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)',
             backgroundSize: '6px 6px',

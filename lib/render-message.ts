@@ -3,10 +3,12 @@
 // Dessine un message écrit dans le modèle choisi, au format de l'écran.
 // Sert à la fois à l'aperçu et au fichier envoyé pour la diffusion.
 
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from './ecran'
 import { getMessageStyle, wrapLines, type MessageStyle } from './message-styles'
 
-export const RENDER_WIDTH = 1280
-export const RENDER_HEIGHT = 720
+// Deux fois la résolution de l'écran : mêmes proportions, réduction nette à la diffusion.
+export const RENDER_WIDTH = SCREEN_WIDTH * 2
+export const RENDER_HEIGHT = SCREEN_HEIGHT * 2
 
 const FONT_FAMILIES: Record<MessageStyle['font'], string> = {
   anton: "400 SIZEpx 'Anton', Impact, sans-serif",
