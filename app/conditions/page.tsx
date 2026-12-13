@@ -28,7 +28,7 @@ export default function ConditionsPage() {
 
   return (
     <div className="bg-[#F4F3EE] min-h-screen">
-      <div className="w-full max-w-[480px] mx-auto text-[#101014] flex flex-col font-medium">
+      <div className="w-full max-w-[480px] lg:max-w-[720px] mx-auto text-[#101014] flex flex-col font-medium">
         <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-2.5">
           <Link href="/" className="self-start">
             <Logo size={26} />

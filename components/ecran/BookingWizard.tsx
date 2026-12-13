@@ -87,6 +87,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [renderedUrl, setRenderedUrl] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [week, setWeek] = useState(false)
   const [dayOffset, setDayOffset] = useState<number | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -182,13 +184,21 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   }, [kind, mode, text, styleId, week, whatsapp, startDate])
 
   useEffect(() => {
+    setImageSize(null)
     if (!file) {
       setPreviewUrl(null)
       return
     }
     const url = URL.createObjectURL(file)
     setPreviewUrl(url)
-    return () => URL.revokeObjectURL(url)
+    // Dimensions de l'image, pour prévenir si elle n'est pas au format de l'écran.
+    const probe = new window.Image()
+    probe.onload = () => setImageSize({ width: probe.naturalWidth, height: probe.naturalHeight })
+    probe.src = url
+    return () => {
+      probe.onload = null
+      URL.revokeObjectURL(url)
+    }
   }, [file])
 
   // Dessine le message écrit dans le modèle choisi : cette image est aussi celle qui sera diffusée.
@@ -232,8 +242,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     return () => window.clearInterval(timer)
   }, [step])
 
-  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0] ?? null
+  function acceptFile(picked: File | null) {
     if (!picked) return
     if (!ALLOWED_IMAGE_TYPES.includes(picked.type)) {
       setFile(null)
@@ -247,6 +256,16 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     }
     setError(null)
     setFile(picked)
+  }
+
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    acceptFile(e.target.files?.[0] ?? null)
+  }
+
+  function onDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault()
+    setDragging(false)
+    acceptFile(e.dataTransfer.files?.[0] ?? null)
   }
 
   function contentError(): string | null {
@@ -322,25 +341,30 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // Tant que l'image du texte n'est pas prête, on affiche le texte brut.
   const previewText = mode === 'TEXT' && !renderedUrl ? text : ''
   const previewImage = mode === 'IMAGE' ? previewUrl : renderedUrl
+  const ratio = imageSize ? imageSize.width / imageSize.height : null
+  const offFormat = ratio !== null && Math.abs(ratio - 16 / 9) > 0.06
 
   return (
-    <div ref={topRef} className="w-full max-w-[480px] mx-auto bg-[#F4F3EE] text-[#101014] flex flex-col font-medium min-h-screen">
+    <div ref={topRef} className="w-full max-w-[480px] lg:max-w-none mx-auto bg-[#F4F3EE] text-[#101014] flex flex-col font-medium min-h-screen">
       {/* ------------------------------------------------------------ Présentation */}
       {step === 0 ? (
         <>
-          <header className="bg-[#101014] text-white px-5 pt-4 pb-5 flex flex-col gap-3">
-            <Logo size={26} />
-            <h1 className="m-0 text-[36px] leading-[1.08] uppercase" style={ANTON}>
-              Votre message.
-              <br />
-              Sur écran géant.
-            </h1>
-            <p className="m-0 text-base leading-[1.4] text-[#D9D9DE]">
-              Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.
-            </p>
+          <header className="bg-[#101014] text-white">
+           <div className="px-5 pt-4 pb-5 flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-7 lg:max-w-[1120px] lg:mx-auto lg:px-8 lg:pt-8 lg:pb-14">
+            <div className="flex flex-col gap-3 lg:gap-5 lg:col-start-1 lg:row-start-1 lg:self-end">
+              <Logo size={26} />
+              <h1 className="m-0 text-[36px] lg:text-[68px] lg:mt-6 leading-[1.08] lg:leading-[1.02] uppercase" style={ANTON}>
+                Votre message.
+                <br />
+                Sur écran géant.
+              </h1>
+              <p className="m-0 text-base lg:text-xl leading-[1.4] text-[#D9D9DE]">
+                Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.
+              </p>
+            </div>
 
             {screen.photoUrl ? (
-              <figure className="m-0 flex flex-col gap-1.5">
+              <figure className="m-0 flex flex-col gap-1.5 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={screen.photoUrl}
@@ -350,7 +374,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 <figcaption className="text-sm text-[#D9D9DE]">L’écran : {screen.name}</figcaption>
               </figure>
             ) : (
-              <div className="bg-[#F4F3EE] rounded-xl px-3 pt-3 pb-2">
+              <div className="bg-[#F4F3EE] rounded-xl px-3 pt-3 pb-2 lg:px-5 lg:pt-5 lg:pb-3 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
                 <ScreenPreview
                   text={exampleUrl ? '' : EXAMPLES[example].text}
                   imageUrl={exampleUrl}
@@ -359,7 +383,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </div>
             )}
 
-            <div className="flex items-end justify-between gap-3">
+            <div className="flex flex-col gap-3 lg:gap-5 lg:col-start-1 lg:row-start-2 lg:self-start">
+            <div className="flex items-end justify-between lg:justify-start gap-3 lg:gap-8">
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-[#D9D9DE]">À partir de</span>
                 <span className="text-[38px] leading-none text-[#FFD500]" style={ANTON}>
@@ -375,7 +400,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
             <button
               type="button"
-              className="w-full min-h-[58px] rounded-xl bg-[#FFD500] text-[#101014] text-[22px] uppercase flex items-center justify-center"
+              className="w-full lg:w-auto lg:self-start lg:px-12 min-h-[58px] rounded-xl bg-[#FFD500] text-[#101014] text-[22px] uppercase flex items-center justify-center"
               style={ANTON}
               onClick={() => {
                 track('start_booking')
@@ -384,14 +409,16 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
             >
               Créer mon message
             </button>
+            </div>
+           </div>
           </header>
 
-          <div className="px-4 pt-5 pb-6 flex flex-col gap-5">
+          <div className="px-4 pt-5 pb-6 flex flex-col gap-5 lg:w-full lg:max-w-[1120px] lg:mx-auto lg:px-8 lg:pt-12 lg:pb-12 lg:gap-10">
             <div className="flex flex-col gap-3">
               <h2 className="m-0 text-xl uppercase" style={ANTON}>
                 Comment ça marche ?
               </h2>
-              <ol className="m-0 p-0 list-none flex flex-col gap-2.5">
+              <ol className="m-0 p-0 list-none flex flex-col gap-2.5 lg:grid lg:grid-cols-3 lg:gap-4">
                 {[
                   ['Créez votre message', 'Écrivez-le et choisissez un style, ou envoyez votre image.'],
                   ['Choisissez la date', 'Le jour où il passe sur l’écran.'],
@@ -414,6 +441,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </ol>
             </div>
 
+            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-stretch">
             <section className="bg-white rounded-2xl overflow-hidden flex flex-col">
               <div className="px-[18px] pt-4 pb-[18px] flex flex-col gap-1.5">
                 <div className="text-sm font-bold text-[#3A3A44]">Où se trouve l’écran ?</div>
@@ -434,12 +462,42 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 ) : null}
               </div>
             </section>
+
+            {/* Annonceurs et graphistes : tarifs et format du visuel, sur grand écran. */}
+            <section className="hidden lg:flex bg-white rounded-2xl px-[18px] pt-4 pb-[18px] flex-col gap-3">
+              <div className="text-sm font-bold text-[#3A3A44]">Annonceur ou graphiste ?</div>
+              <div className="text-2xl uppercase" style={ANTON}>
+                Diffusez votre visuel
+              </div>
+              <ul className="m-0 p-0 list-none flex flex-col gap-1.5 text-[15px] text-[#2B2B33]">
+                <li>
+                  <strong className="font-bold">{formatFcfa(FORMULAS.PRO_JOUR.price)}</strong> la journée ·{' '}
+                  <strong className="font-bold">{formatFcfa(FORMULAS.PRO_SEMAINE.price)}</strong> les 7 jours
+                </li>
+                <li>Visuel au format paysage 16:9, 1920 × 1080 px conseillé.</li>
+                <li>JPG ou PNG, 5 Mo maximum.</li>
+              </ul>
+              <button
+                type="button"
+                className="self-start mt-auto min-h-[48px] px-6 rounded-full border-2 border-[#101014] text-[15px] font-bold"
+                onClick={() => {
+                  track('start_booking', { entry: 'pro' })
+                  setKind('PRO')
+                  setMode('IMAGE')
+                  goTo(1)
+                }}
+              >
+                Réserver une publicité
+              </button>
+            </section>
+            </div>
           </div>
         </>
       ) : (
         <>
           {/* -------------------------------------------------------- En-tête d'étape */}
-          <header className="bg-[#101014] text-white px-5 pt-4 pb-4 flex flex-col gap-3">
+          <header className="bg-[#101014] text-white">
+           <div className="px-5 pt-4 pb-4 flex flex-col gap-3 lg:w-full lg:max-w-[1120px] lg:mx-auto lg:px-8 lg:pt-5 lg:pb-5">
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -470,9 +528,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 ))}
               </div>
             </div>
+           </div>
           </header>
 
-          <div className="px-4 pt-5 pb-8 flex flex-col gap-5">
+          <div className="lg:w-full lg:max-w-[1120px] lg:mx-auto lg:px-8 lg:grid lg:grid-cols-[minmax(0,540px)_minmax(0,1fr)] lg:gap-14 lg:items-start">
+          <div className="px-4 pt-5 pb-8 flex flex-col gap-5 lg:px-0 lg:pt-10 lg:pb-12">
             {/* ---------------------------------------------------------- Étape 1 */}
             {step === 1 ? (
               <>
@@ -612,7 +672,18 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         </div>
                       </div>
                     ) : (
-                      <label className="relative cursor-pointer bg-white border-2 border-dashed border-[#101014] rounded-xl px-4 py-5 flex flex-col items-center gap-1.5 text-center">
+                      <div className="flex flex-col gap-2">
+                      <label
+                        onDragOver={(e) => {
+                          e.preventDefault()
+                          setDragging(true)
+                        }}
+                        onDragLeave={() => setDragging(false)}
+                        onDrop={onDrop}
+                        className={`relative cursor-pointer border-2 border-dashed border-[#101014] rounded-xl px-4 py-5 lg:py-9 flex flex-col items-center gap-1.5 text-center ${
+                          dragging ? 'bg-[#FFD500]' : 'bg-white'
+                        }`}
+                      >
                         <input
                           type="file"
                           accept="image/jpeg,image/png"
@@ -622,14 +693,42 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7">
                           <path d="M12 16V5M7 10l5-5 5 5M5 19h14" fill="none" stroke="#101014" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
-                        <span className="text-base font-bold break-all">{file ? file.name : 'Touchez pour choisir votre image'}</span>
+                        <span className="text-base font-bold break-all">
+                          {file ? (
+                            file.name
+                          ) : (
+                            <>
+                              <span className="lg:hidden">Touchez pour choisir votre image</span>
+                              <span className="hidden lg:inline">Glissez votre image ici, ou cliquez pour la choisir</span>
+                            </>
+                          )}
+                        </span>
                         <span className="text-sm text-[#3A3A44]">
-                          {file ? 'Touchez pour la remplacer' : 'JPG ou PNG, de préférence en largeur · 5 Mo maximum'}
+                          {file ? (
+                            <>
+                              {imageSize ? `${imageSize.width} × ${imageSize.height} px · ` : ''}
+                              <span className="lg:hidden">Touchez pour la remplacer</span>
+                              <span className="hidden lg:inline">Cliquez ou glissez une autre image pour la remplacer</span>
+                            </>
+                          ) : (
+                            'JPG ou PNG, de préférence en largeur · 5 Mo maximum'
+                          )}
                         </span>
                       </label>
+                      <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
+                        Format de l’écran : paysage 16:9. Taille conseillée : 1920 × 1080 px. Texte gros et court, il se
+                        lit de loin.
+                      </p>
+                      {offFormat ? (
+                        <p className="m-0 text-sm leading-[1.45] font-bold text-[#8A4B00]">
+                          Votre image n’est pas au format 16:9 : elle passera avec des bandes noires{' '}
+                          {ratio !== null && ratio < 16 / 9 ? 'sur les côtés' : 'en haut et en bas'}. Vérifiez l’aperçu.
+                        </p>
+                      ) : null}
+                      </div>
                     )}
 
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-2 lg:hidden">
                       <div className="text-base font-bold">Voici ce qui passera sur l’écran</div>
                       <ScreenPreview
                         text={previewText}
@@ -815,12 +914,14 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   Vérifiez et payez
                 </h1>
 
-                <ScreenPreview
-                  text={previewText}
-                  imageUrl={previewImage}
-                  placeholder="Ajoutez votre message à l’étape 1"
-                  caption={`Sur l’écran : ${screen.name}`}
-                />
+                <div className="lg:hidden">
+                  <ScreenPreview
+                    text={previewText}
+                    imageUrl={previewImage}
+                    placeholder="Ajoutez votre message à l’étape 1"
+                    caption={`Sur l’écran : ${screen.name}`}
+                  />
+                </div>
 
                 <div className="bg-white rounded-2xl p-4 flex flex-col gap-2 text-[15px]">
                   <div className="flex justify-between gap-3">
@@ -855,7 +956,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                     <a
                       href="tel:%23144%2377%23"
                       onClick={() => track('ussd_dial')}
-                      className="min-h-[50px] rounded-full border-2 border-[#101014] text-[#101014] font-bold flex items-center justify-center text-center px-3"
+                      className="lg:hidden min-h-[50px] rounded-full border-2 border-[#101014] text-[#101014] font-bold flex items-center justify-center text-center px-3"
                     >
                       Composer #144#77# maintenant
                     </a>
@@ -863,7 +964,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
                   <div className="flex flex-col gap-1 border-t border-[#C9C8C2] pt-3.5">
                     <div className="font-bold">2. Revenez ici et payez</div>
-                    <div>Touchez le bouton ci-dessous, puis entrez votre numéro et ce code sur la page Orange Money.</div>
+                    <div>
+                      <span className="lg:hidden">Touchez</span>
+                      <span className="hidden lg:inline">Cliquez sur</span> le bouton ci-dessous, puis entrez votre numéro
+                      et ce code sur la page Orange Money.
+                    </div>
                   </div>
                 </div>
               </>
@@ -908,10 +1013,40 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </>
             )}
           </div>
+
+          {/* Grand écran : l'aperçu et le récapitulatif restent visibles à droite. */}
+          <aside className="hidden lg:flex flex-col gap-4 sticky top-6 pt-10 pb-12">
+            <div className="text-base font-bold">Aperçu sur l’écran</div>
+            <ScreenPreview
+              text={previewText}
+              imageUrl={previewImage}
+              placeholder={mode === 'TEXT' ? 'Votre message apparaîtra ici' : 'Votre image apparaîtra ici'}
+              caption={`Écran : ${screen.name}`}
+            />
+            {kind && step < 4 ? (
+              <div className="bg-white rounded-2xl p-4 flex flex-col gap-2 text-[15px]">
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#3A3A44]">Formule</span>
+                  <span className="font-bold text-right">{current.shortTitle}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#3A3A44]">Diffusion</span>
+                  <span className="font-bold text-right">{period || 'Date à choisir'}</span>
+                </div>
+                <div className="flex justify-between items-baseline gap-3 border-t-2 border-[#101014] pt-2.5">
+                  <span className="font-bold">Prix</span>
+                  <span className="text-3xl" style={ANTON}>
+                    {formatFcfa(current.price)}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+          </aside>
+          </div>
         </>
       )}
 
-      <footer className="mt-auto px-5 pb-6 pt-2 flex flex-col gap-1.5 text-sm leading-[1.45] text-[#3A3A44]">
+      <footer className="mt-auto px-5 pb-6 pt-2 flex flex-col gap-1.5 text-sm leading-[1.45] text-[#3A3A44] lg:w-full lg:max-w-[1120px] lg:mx-auto lg:px-8">
         <div>
           Besoin d’aide ?{' '}
           <a href={waLink} target="_blank" rel="noopener noreferrer" className="font-bold underline">
