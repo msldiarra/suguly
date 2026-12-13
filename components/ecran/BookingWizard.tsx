@@ -247,7 +247,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   useEffect(() => {
     if (step !== 0) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 3500)
+    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 4500)
     return () => window.clearInterval(timer)
   }, [step])
 

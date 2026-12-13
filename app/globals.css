@@ -19,3 +19,19 @@ textarea,
 button {
   font-family: inherit;
 }
+
+/* Changement d'image sur le panneau de l'accueil : défilement de bas en haut. */
+@keyframes panel-slide-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes panel-slide-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+.panel-slide-in { animation: panel-slide-in 0.7s ease-in-out both; }
+.panel-slide-out { animation: panel-slide-out 0.7s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-slide-in { animation: none; }
+  .panel-slide-out { animation: none; visibility: hidden; }
+}

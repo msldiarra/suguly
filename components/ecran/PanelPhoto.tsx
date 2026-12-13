@@ -21,6 +21,16 @@ interface Props {
 export function PanelPhoto({ messageUrl, caption }: Props) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState<number | null>(null)
+  // L'image affichée et celle qu'elle remplace : la nouvelle monte du bas et pousse l'ancienne,
+  // comme sur le vrai panneau.
+  const [slides, setSlides] = useState<{ current: string | null; previous: string | null }>({
+    current: messageUrl,
+    previous: null,
+  })
+
+  useEffect(() => {
+    setSlides((state) => (state.current === messageUrl ? state : { current: messageUrl, previous: state.current }))
+  }, [messageUrl])
 
   useEffect(() => {
     const frame = frameRef.current
@@ -48,19 +58,33 @@ export function PanelPhoto({ messageUrl, caption }: Props) {
           height={PHOTO_HEIGHT}
           className="absolute inset-0 w-full h-full"
         />
-        {scale && messageUrl ? (
+        {scale && slides.current ? (
           <div
             aria-hidden="true"
             className="absolute left-0 top-0"
             style={{ width: PHOTO_WIDTH, height: PHOTO_HEIGHT, transform: `scale(${scale})`, transformOrigin: '0 0' }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={messageUrl}
-              alt=""
-              className="absolute left-0 top-0 max-w-none"
+            <div
+              className="absolute left-0 top-0 overflow-hidden bg-[#0B0B0F]"
               style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT, transform: PANEL_TRANSFORM, transformOrigin: '0 0' }}
-            />
+            >
+              {slides.previous ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={`out-${slides.previous}`}
+                  src={slides.previous}
+                  alt=""
+                  className="panel-slide-out absolute inset-0 w-full h-full max-w-none"
+                />
+              ) : null}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={`in-${slides.current}`}
+                src={slides.current}
+                alt=""
+                className={`absolute inset-0 w-full h-full max-w-none ${slides.previous ? 'panel-slide-in' : ''}`}
+              />
+            </div>
           </div>
         ) : null}
       </div>
