@@ -7,8 +7,9 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
 
 ## Parcours
 
-1. `/` : le client choisit une formule, une date, envoie une image (JPG/PNG, 5 Mo max)
-   ou écrit un texte, puis donne son numéro WhatsApp.
+1. `/` : une présentation montre l'écran avec un exemple de message, puis un parcours en
+   quatre étapes : le message (texte ou image JPG/PNG, avec aperçu sur l'écran), la date,
+   le numéro WhatsApp, puis le récapitulatif et le paiement.
 2. `POST /api/reservations` crée la réservation (table `AdBooking`) et le paiement
    Orange Money, puis renvoie l'adresse de paiement.
 3. Orange redirige le client vers `/confirmation/<référence>` et notifie
@@ -31,7 +32,7 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
 
 ## Mesure
 
-Le parcours envoie des événements Google Analytics : `select_formula`, `begin_checkout`,
+Le parcours envoie des événements Google Analytics : `start_booking`, `booking_step` (avec le numéro d'étape), `begin_checkout`,
 `payment_redirect`, `payment_cancelled`, `purchase`, `payment_failed`. La page `/admin`
 affiche aussi le nombre de réservations commencées, payées et le montant encaissé.
 
@@ -47,7 +48,8 @@ affiche aussi le nombre de réservations commencées, payées et le montant enca
 | `lib/notify.ts` | Alerte à l'exploitant quand une réservation est payée |
 | `lib/rate-limit.ts` | Limite d'envois par adresse IP |
 | `lib/track.ts` | Événements de mesure du parcours |
-| `components/ecran/BookingForm.tsx` | Formulaire de réservation |
+| `components/ecran/BookingWizard.tsx` | Parcours de réservation en quatre étapes |
+| `components/ecran/ScreenPreview.tsx` | Aperçu du message sur l'écran |
 
 Les prix sont toujours recalculés côté serveur.
 

@@ -1,0 +1,754 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ALLOWED_IMAGE_TYPES,
+  CALENDAR_START_DAYS,
+  FORMULAS,
+  MAX_IMAGE_BYTES,
+  MAX_TEXT_LENGTH,
+  addDays,
+  calendarLength,
+  describePeriod,
+  formatFcfa,
+  monthShort,
+  normalizeMaliPhone,
+  parseIsoDate,
+  toIsoDate,
+  type FormulaId,
+} from '@/lib/ecran'
+import { track } from '@/lib/track'
+import { ScreenPreview } from './ScreenPreview'
+
+export interface ScreenInfo {
+  name: string
+  landmark: string
+  hours: string
+  mapUrl: string
+  photoUrl: string
+}
+
+interface Props {
+  today: string
+  screen: ScreenInfo
+  cancelled: boolean
+  supportWhatsapp: string
+}
+
+type Kind = 'PERSO' | 'PRO'
+type Mode = 'TEXT' | 'IMAGE'
+// 0 : présentation. 1 à 4 : étapes de la réservation.
+type Step = 0 | 1 | 2 | 3 | 4
+
+const ANTON = { fontFamily: "'Anton', Impact, sans-serif", fontWeight: 400 } as const
+const WEEKDAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+const INPUT =
+  'w-full min-h-[54px] px-3.5 py-3 text-[18px] text-[#101014] bg-white border-2 border-[#101014] rounded-[10px]'
+const PRIMARY =
+  'w-full min-h-[58px] rounded-xl bg-[#101014] text-[#FFD500] text-[22px] uppercase flex items-center justify-center disabled:opacity-60'
+const CHOICE = 'w-full text-left border-2 border-[#101014] rounded-xl p-4 flex items-center gap-3'
+const DRAFT_KEY = 'suguly:brouillon'
+const EXAMPLES = ['Joyeux anniversaire Awa !', 'Félicitations Moussa et Fatou', 'Restaurant Le Baobab, ouvert tous les soirs']
+const STEP_TITLES = ['', 'Votre message', 'La date', 'Votre numéro', 'Paiement']
+
+function Radio({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`shrink-0 w-6 h-6 rounded-full border-2 border-[#101014] flex items-center justify-center ${
+        on ? 'bg-[#101014]' : 'bg-white'
+      }`}
+    >
+      {on ? (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5">
+          <path d="M3 8.5l3 3 7-7" fill="none" stroke="#FFD500" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : null}
+    </span>
+  )
+}
+
+export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Props) {
+  const [step, setStep] = useState<Step>(0)
+  const [kind, setKind] = useState<Kind | null>(null)
+  const [mode, setMode] = useState<Mode>('TEXT')
+  const [text, setText] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [week, setWeek] = useState(false)
+  const [dayOffset, setDayOffset] = useState<number | null>(null)
+  const [whatsapp, setWhatsapp] = useState('')
+  const [website, setWebsite] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [example, setExample] = useState(0)
+  const topRef = useRef<HTMLDivElement>(null)
+
+  const todayDate = useMemo(() => parseIsoDate(today) ?? new Date(), [today])
+  const formula: FormulaId = kind === 'PERSO' ? 'PERSO' : week ? 'PRO_SEMAINE' : 'PRO_JOUR'
+  const current = FORMULAS[formula]
+  const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
+  const period = startDate ? describePeriod(formula, startDate) : ''
+  const waLink = `https://wa.me/${supportWhatsapp}`
+  const supportLabel = `+${supportWhatsapp.slice(0, 3)} ${supportWhatsapp.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}`
+
+  // Change d'étape, en gardant le bouton « retour » du téléphone utilisable.
+  const goTo = useCallback((next: Step, push = true) => {
+    setError(null)
+    setStep(next)
+    if (push && typeof window !== 'undefined') {
+      window.history.pushState({ step: next }, '', next === 0 ? window.location.pathname : `#etape-${next}`)
+    }
+    track('booking_step', { step: next })
+    requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: 'start' }))
+  }, [])
+
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      const target = Number(event.state?.step ?? 0)
+      setError(null)
+      setStep((target >= 0 && target <= 4 ? target : 0) as Step)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // Reprise du brouillon (texte, date, numéro) après un rechargement ou un paiement annulé.
+  useEffect(() => {
+    let restoredStep: Step = 0
+    try {
+      const raw = window.sessionStorage.getItem(DRAFT_KEY)
+      if (raw) {
+        const draft = JSON.parse(raw)
+        if (draft.kind === 'PERSO' || draft.kind === 'PRO') setKind(draft.kind)
+        if (typeof draft.text === 'string') setText(draft.text.slice(0, MAX_TEXT_LENGTH))
+        if (typeof draft.week === 'boolean') setWeek(draft.week)
+        if (typeof draft.whatsapp === 'string') setWhatsapp(draft.whatsapp)
+        if (typeof draft.date === 'string') {
+          const saved = parseIsoDate(draft.date)
+          const offset = saved ? Math.round((saved.getTime() - todayDate.getTime()) / 86400000) : 0
+          if (offset >= 1 && offset <= CALENDAR_START_DAYS) setDayOffset(offset)
+        }
+        if (cancelled && draft.kind) restoredStep = draft.mode === 'TEXT' && draft.text ? 4 : 1
+      }
+    } catch {
+      // Brouillon illisible : on repart de zéro.
+    }
+    if (cancelled) {
+      track('payment_cancelled')
+      setStep(restoredStep)
+      setError(
+        restoredStep === 1
+          ? 'Paiement annulé. Ajoutez de nouveau votre image pour reprendre.'
+          : 'Paiement annulé. Vous pouvez reprendre votre réservation.'
+      )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ kind, mode, text, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
+      )
+    } catch {
+      // Stockage indisponible : sans conséquence.
+    }
+  }, [kind, mode, text, week, whatsapp, startDate])
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  // Exemples qui défilent sur l'écran de présentation.
+  useEffect(() => {
+    if (step !== 0) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 2600)
+    return () => window.clearInterval(timer)
+  }, [step])
+
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0] ?? null
+    if (!picked) return
+    if (!ALLOWED_IMAGE_TYPES.includes(picked.type)) {
+      setFile(null)
+      setError('Format non accepté. Envoyez une image JPG ou PNG.')
+      return
+    }
+    if (picked.size > MAX_IMAGE_BYTES) {
+      setFile(null)
+      setError('Image trop lourde (5 Mo maximum).')
+      return
+    }
+    setError(null)
+    setFile(picked)
+  }
+
+  function contentError(): string | null {
+    if (!kind) return 'Choisissez d’abord le type de message.'
+    if (mode === 'TEXT' && !text.trim()) return 'Écrivez votre message.'
+    if (mode === 'IMAGE' && !file) return 'Ajoutez votre image, ou choisissez « Écrire un texte ».'
+    return null
+  }
+
+  function next() {
+    if (step === 1) {
+      const problem = contentError()
+      if (problem) return setError(problem)
+      return goTo(2)
+    }
+    if (step === 2) {
+      if (!dayOffset) return setError('Touchez une date dans le calendrier.')
+      return goTo(3)
+    }
+    if (step === 3) {
+      if (!normalizeMaliPhone(whatsapp)) return setError('Entrez votre numéro WhatsApp à 8 chiffres.')
+      return goTo(4)
+    }
+  }
+
+  async function pay() {
+    if (submitting) return
+    const problem = contentError()
+    if (problem) {
+      goTo(1)
+      return setError(problem)
+    }
+    if (!startDate) {
+      goTo(2)
+      return setError('Touchez une date dans le calendrier.')
+    }
+
+    const body = new FormData()
+    body.set('formula', formula)
+    body.set('date', toIsoDate(startDate))
+    body.set('whatsapp', whatsapp)
+    if (mode === 'IMAGE' && file) body.set('image', file)
+    if (mode === 'TEXT') body.set('text', text.trim())
+    body.set('website', website)
+
+    setSubmitting(true)
+    setError(null)
+    track('begin_checkout', { formula, value: current.price, currency: 'XOF', content: mode })
+    try {
+      const res = await fetch('/api/reservations', { method: 'POST', body })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.paymentUrl) {
+        track('checkout_error', { formula, status: res.status })
+        setError(data.error || 'Une erreur est survenue. Veuillez réessayer.')
+        setSubmitting(false)
+        return
+      }
+      track('payment_redirect', { formula, value: current.price, currency: 'XOF' })
+      window.location.href = data.paymentUrl
+    } catch {
+      setError('Connexion impossible. Vérifiez votre réseau et réessayez.')
+      setSubmitting(false)
+    }
+  }
+
+  const previewText = mode === 'TEXT' ? text : ''
+  const previewImage = mode === 'IMAGE' ? previewUrl : null
+
+  return (
+    <div ref={topRef} className="w-full max-w-[480px] mx-auto bg-[#F4F3EE] text-[#101014] flex flex-col font-medium min-h-screen">
+      {/* ------------------------------------------------------------ Présentation */}
+      {step === 0 ? (
+        <>
+          <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-3">
+            <div className="text-2xl text-[#FFD500]" style={ANTON}>
+              suguly
+            </div>
+            <h1 className="m-0 text-[40px] leading-[1.08] uppercase" style={ANTON}>
+              Votre message.
+              <br />
+              Sur écran géant.
+            </h1>
+            <p className="m-0 text-[17px] leading-[1.45] text-[#D9D9DE]">
+              Faites passer un anniversaire, des félicitations ou la publicité de votre commerce sur un écran géant, en
+              pleine rue à Bamako.
+            </p>
+          </header>
+
+          <div className="px-4 pt-5 pb-6 flex flex-col gap-5">
+            <ScreenPreview text={EXAMPLES[example]} caption={`L’écran : ${screen.name}`} />
+
+            <ol className="m-0 p-0 list-none flex flex-col gap-3">
+              {[
+                ['Écrivez votre message', 'ou envoyez votre image.'],
+                ['Choisissez la date', 'où il passe sur l’écran.'],
+                ['Payez par Orange Money', 'et recevez la photo de votre message à l’écran.'],
+              ].map(([title, detail], index) => (
+                <li key={title} className="bg-white rounded-2xl p-4 flex items-center gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 w-[38px] h-[38px] rounded-full bg-[#101014] text-[#FFD500] text-[20px] flex items-center justify-center"
+                    style={ANTON}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="text-base leading-[1.35]">
+                    <strong className="font-bold">{title}</strong> {detail}
+                  </span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                className={PRIMARY}
+                style={ANTON}
+                onClick={() => {
+                  track('start_booking')
+                  goTo(1)
+                }}
+              >
+                Créer mon message
+              </button>
+              <p className="m-0 text-center text-[15px] text-[#3A3A44]">
+                Dès 5 000 F · 2 minutes · sans créer de compte
+              </p>
+            </div>
+
+            <section className="bg-white rounded-2xl overflow-hidden flex flex-col">
+              {screen.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={screen.photoUrl} alt={`Écran : ${screen.name}`} className="w-full h-[190px] object-cover" />
+              ) : null}
+              <div className="px-[18px] pt-4 pb-[18px] flex flex-col gap-1.5">
+                <div className="text-sm font-bold text-[#3A3A44]">Où se trouve l’écran ?</div>
+                <div className="text-2xl uppercase" style={ANTON}>
+                  {screen.name}
+                </div>
+                {screen.landmark ? <div className="text-[15px] text-[#3A3A44]">{screen.landmark}</div> : null}
+                {screen.hours ? <div className="text-[15px] text-[#3A3A44]">Allumé : {screen.hours}</div> : null}
+                {screen.mapUrl ? (
+                  <a
+                    href={screen.mapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="self-start min-h-[44px] flex items-center text-[15px] font-bold underline"
+                  >
+                    Voir sur la carte
+                  </a>
+                ) : null}
+              </div>
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* -------------------------------------------------------- En-tête d'étape */}
+          <header className="bg-[#101014] text-white px-5 pt-4 pb-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => goTo((step - 1) as Step)}
+                className="min-h-[44px] -ml-1 px-1 flex items-center gap-1.5 text-[15px] font-bold text-white"
+              >
+                <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4">
+                  <path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Retour
+              </button>
+              <div className="text-xl text-[#FFD500]" style={ANTON}>
+                suguly
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="text-sm font-bold text-[#D9D9DE]">
+                Étape {step} sur 4 · {STEP_TITLES[step]}
+              </div>
+              <div
+                role="progressbar"
+                aria-valuemin={1}
+                aria-valuemax={4}
+                aria-valuenow={step}
+                aria-label={`Étape ${step} sur 4`}
+                className="grid grid-cols-4 gap-1.5"
+              >
+                {[1, 2, 3, 4].map((n) => (
+                  <span key={n} className={`h-1.5 rounded-full ${n <= step ? 'bg-[#FFD500]' : 'bg-[#3A3A44]'}`} />
+                ))}
+              </div>
+            </div>
+          </header>
+
+          <div className="px-4 pt-5 pb-8 flex flex-col gap-5">
+            {/* ---------------------------------------------------------- Étape 1 */}
+            {step === 1 ? (
+              <>
+                <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
+                  Que voulez-vous afficher ?
+                </h1>
+
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    aria-pressed={kind === 'PERSO'}
+                    onClick={() => {
+                      setKind('PERSO')
+                      setError(null)
+                    }}
+                    className={`${CHOICE} ${kind === 'PERSO' ? 'bg-[#FFD500]' : 'bg-white'}`}
+                  >
+                    <Radio on={kind === 'PERSO'} />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-[17px] font-bold">Un message personnel</span>
+                      <span className="text-sm text-[#2B2B33]">Anniversaire, mariage, félicitations, bonne nouvelle.</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={kind === 'PRO'}
+                    onClick={() => {
+                      setKind('PRO')
+                      setError(null)
+                    }}
+                    className={`${CHOICE} ${kind === 'PRO' ? 'bg-[#FFD500]' : 'bg-white'}`}
+                  >
+                    <Radio on={kind === 'PRO'} />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-[17px] font-bold">Une publicité</span>
+                      <span className="text-sm text-[#2B2B33]">Pour un commerce, une entreprise ou un événement.</span>
+                    </span>
+                  </button>
+                </div>
+
+                {kind ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'TEXT'}
+                        onClick={() => {
+                          setMode('TEXT')
+                          setError(null)
+                        }}
+                        className={`min-h-[50px] text-[15px] font-bold border-2 border-[#101014] rounded-[10px] ${
+                          mode === 'TEXT' ? 'bg-[#FFD500]' : 'bg-white'
+                        }`}
+                      >
+                        Écrire un texte
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'IMAGE'}
+                        onClick={() => {
+                          setMode('IMAGE')
+                          setError(null)
+                        }}
+                        className={`min-h-[50px] text-[15px] font-bold border-2 border-[#101014] rounded-[10px] ${
+                          mode === 'IMAGE' ? 'bg-[#FFD500]' : 'bg-white'
+                        }`}
+                      >
+                        Envoyer une image
+                      </button>
+                    </div>
+
+                    {mode === 'TEXT' ? (
+                      <div className="flex flex-col gap-2">
+                        <label htmlFor="texte" className="text-base font-bold">
+                          Écrivez votre message ici
+                        </label>
+                        <textarea
+                          id="texte"
+                          rows={3}
+                          maxLength={MAX_TEXT_LENGTH}
+                          value={text}
+                          onChange={(e) => {
+                            setText(e.target.value)
+                            setError(null)
+                          }}
+                          placeholder={
+                            kind === 'PERSO' ? 'Ex. : Joyeux anniversaire Awa !' : 'Ex. : Restaurant Le Baobab, ouvert tous les soirs'
+                          }
+                          className={INPUT}
+                        />
+                        <div className="text-sm text-[#3A3A44]">
+                          {text.length} / {MAX_TEXT_LENGTH} caractères
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="relative cursor-pointer bg-white border-2 border-dashed border-[#101014] rounded-xl px-4 py-5 flex flex-col items-center gap-1.5 text-center">
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          onChange={onFileChange}
+                          className="absolute opacity-0 w-px h-px"
+                        />
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7">
+                          <path d="M12 16V5M7 10l5-5 5 5M5 19h14" fill="none" stroke="#101014" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span className="text-base font-bold break-all">{file ? file.name : 'Touchez pour choisir votre image'}</span>
+                        <span className="text-sm text-[#3A3A44]">
+                          {file ? 'Touchez pour la remplacer' : 'JPG ou PNG, de préférence en largeur · 5 Mo maximum'}
+                        </span>
+                      </label>
+                    )}
+
+                    <div className="flex flex-col gap-2">
+                      <div className="text-base font-bold">Voici ce qui passera sur l’écran</div>
+                      <ScreenPreview
+                        text={previewText}
+                        imageUrl={previewImage}
+                        placeholder={mode === 'TEXT' ? 'Votre message apparaîtra ici' : 'Votre image apparaîtra ici'}
+                        caption={
+                          mode === 'TEXT'
+                            ? 'Aperçu indicatif : nous soignons la mise en forme avant diffusion.'
+                            : 'Aperçu indicatif de votre image sur l’écran.'
+                        }
+                      />
+                    </div>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+
+            {/* ---------------------------------------------------------- Étape 2 */}
+            {step === 2 ? (
+              <>
+                <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
+                  {kind === 'PERSO' ? 'Quel soir ?' : 'Quand, et combien de temps ?'}
+                </h1>
+
+                {kind === 'PERSO' ? (
+                  <p className="m-0 text-base leading-[1.45] text-[#2B2B33]">
+                    Votre message passe toute une soirée, de 18 h à 22 h, plusieurs fois par heure.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {[
+                      { value: false, title: '1 jour', price: FORMULAS.PRO_JOUR.price, detail: 'Une journée complète.' },
+                      {
+                        value: true,
+                        title: '7 jours',
+                        price: FORMULAS.PRO_SEMAINE.price,
+                        detail: 'Sept jours de suite. 15 000 F d’économie.',
+                      },
+                    ].map((option) => (
+                      <button
+                        key={option.title}
+                        type="button"
+                        aria-pressed={week === option.value}
+                        onClick={() => setWeek(option.value)}
+                        className={`${CHOICE} ${week === option.value ? 'bg-[#FFD500]' : 'bg-white'}`}
+                      >
+                        <Radio on={week === option.value} />
+                        <span className="flex-1 flex flex-col gap-0.5">
+                          <span className="text-[17px] font-bold">{option.title}</span>
+                          <span className="text-sm text-[#2B2B33]">{option.detail}</span>
+                        </span>
+                        <span className="text-[22px] whitespace-nowrap" style={ANTON}>
+                          {formatFcfa(option.price)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="bg-white rounded-2xl p-4 flex flex-col gap-3">
+                  <div className="text-base font-bold">
+                    {kind === 'PRO' && week ? 'Touchez le premier jour' : 'Touchez le jour souhaité'}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {Array.from({ length: calendarLength(formula, dayOffset ?? 1) }, (_, i) => i + 1).map((offset) => {
+                      const d = addDays(todayDate, offset)
+                      const on = offset === dayOffset
+                      const inRange = dayOffset !== null && offset > dayOffset && offset < dayOffset + current.days
+                      const selectable = offset <= CALENDAR_START_DAYS
+                      const showMonth = offset === 1 || d.getUTCDate() === 1
+                      return (
+                        <button
+                          key={offset}
+                          type="button"
+                          disabled={!selectable}
+                          aria-pressed={on}
+                          aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthShort(d)}`}
+                          onClick={() => {
+                            setDayOffset(offset)
+                            setError(null)
+                          }}
+                          className={`min-h-[58px] py-1 border-2 rounded-[10px] flex flex-col items-center justify-center ${
+                            on
+                              ? 'bg-[#101014] text-[#FFD500] border-[#101014]'
+                              : inRange
+                                ? 'bg-[#FFD500] border-[#101014]'
+                                : selectable
+                                  ? 'bg-white border-[#101014]'
+                                  : 'bg-[#F4F3EE] border-[#C9C8C2] text-[#6B6B73]'
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold leading-tight">{WEEKDAYS[d.getUTCDay()]}</span>
+                          <span className="text-[17px] font-bold leading-tight">{d.getUTCDate()}</span>
+                          <span className="text-[10px] font-bold leading-tight min-h-[12px]">{showMonth ? monthShort(d) : ''}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-bold text-[#3A3A44]">Prix</span>
+                    <span className="text-[15px]">{period || 'Choisissez une date'}</span>
+                  </div>
+                  <span className="text-[30px] whitespace-nowrap" style={ANTON}>
+                    {formatFcfa(current.price)}
+                  </span>
+                </div>
+              </>
+            ) : null}
+
+            {/* ---------------------------------------------------------- Étape 3 */}
+            {step === 3 ? (
+              <>
+                <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
+                  Où vous envoyer la photo de votre message ?
+                </h1>
+                <p className="m-0 text-base leading-[1.45] text-[#2B2B33]">
+                  Le jour de la diffusion, nous vous envoyons sur WhatsApp la photo de votre message à l’écran.
+                </p>
+
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="wa" className="text-base font-bold">
+                    Votre numéro de téléphone WhatsApp
+                  </label>
+                  <div className="flex items-stretch gap-2">
+                    <span className="shrink-0 px-3 flex items-center text-[18px] font-bold bg-[#E7E6E0] border-2 border-[#101014] rounded-[10px]">
+                      +223
+                    </span>
+                    <input
+                      id="wa"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      value={whatsapp}
+                      onChange={(e) => {
+                        setWhatsapp(e.target.value)
+                        setError(null)
+                      }}
+                      placeholder="Votre numéro"
+                      className={INPUT}
+                    />
+                  </div>
+                  <div className="text-sm text-[#3A3A44]">8 chiffres. Ce n’est pas un montant : le prix s’affiche à l’étape suivante.</div>
+                </div>
+              </>
+            ) : null}
+
+            {/* ---------------------------------------------------------- Étape 4 */}
+            {step === 4 ? (
+              <>
+                <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
+                  Vérifiez et payez
+                </h1>
+
+                <ScreenPreview
+                  text={previewText}
+                  imageUrl={previewImage}
+                  placeholder="Ajoutez votre message à l’étape 1"
+                  caption={`Sur l’écran : ${screen.name}`}
+                />
+
+                <div className="bg-white rounded-2xl p-4 flex flex-col gap-2 text-[15px]">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#3A3A44]">Formule</span>
+                    <span className="font-bold text-right">{current.shortTitle}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#3A3A44]">Diffusion</span>
+                    <span className="font-bold text-right">{period}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#3A3A44]">Photo envoyée au</span>
+                    <span className="font-bold text-right">+223 {(normalizeMaliPhone(whatsapp) ?? whatsapp).replace(/(\d{2})(?=\d)/g, '$1 ')}</span>
+                  </div>
+                  <div className="flex justify-between items-baseline gap-3 border-t-2 border-[#101014] pt-2.5">
+                    <span className="font-bold">À payer</span>
+                    <span className="text-3xl" style={ANTON}>
+                      {formatFcfa(current.price)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="border-2 border-[#101014] rounded-xl p-3.5 flex flex-col gap-1.5 text-[15px] leading-[1.45] bg-white">
+                  <strong className="font-bold">Comment payer</strong>
+                  <span>
+                    1. Composez <strong className="font-bold">#144#77#</strong> sur votre téléphone pour obtenir un code
+                    de paiement (valable 2 minutes).
+                  </span>
+                  <span>2. Touchez le bouton ci-dessous.</span>
+                  <span>3. Sur la page Orange Money, entrez votre numéro et ce code.</span>
+                </div>
+              </>
+            ) : null}
+
+            {/* --------------------------------------------- Erreur et bouton d'action */}
+            <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+              <label htmlFor="website">Ne pas remplir</label>
+              <input
+                id="website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+            </div>
+
+            {error ? (
+              <p role="alert" className="m-0 text-base font-bold text-[#B00020]">
+                {error}
+              </p>
+            ) : null}
+
+            {step < 4 ? (
+              <button type="button" className={PRIMARY} style={ANTON} onClick={next}>
+                Continuer
+              </button>
+            ) : (
+              <>
+                <button type="button" className={PRIMARY} style={ANTON} disabled={submitting} onClick={pay}>
+                  {submitting ? 'Connexion à Orange Money…' : `Payer ${formatFcfa(current.price)}`}
+                </button>
+                <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
+                  Votre contenu est vérifié avant diffusion. En payant, vous acceptez nos{' '}
+                  <a href="/conditions" className="font-bold underline">
+                    conditions de diffusion
+                  </a>
+                  .
+                </p>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      <footer className="mt-auto px-5 pb-6 pt-2 flex flex-col gap-1.5 text-sm leading-[1.45] text-[#3A3A44]">
+        <div>
+          Besoin d’aide ?{' '}
+          <a href={waLink} target="_blank" rel="noopener noreferrer" className="font-bold underline">
+            WhatsApp {supportLabel}
+          </a>
+        </div>
+        <div>
+          Suguly, un service de Nivel SARL ·{' '}
+          <a href="/conditions" className="underline">
+            Conditions
+          </a>
+        </div>
+      </footer>
+    </div>
+  )
+}

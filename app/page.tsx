@@ -1,4 +1,4 @@
-import { BookingForm } from '@/components/ecran/BookingForm'
+import { BookingWizard } from '@/components/ecran/BookingWizard'
 import { toIsoDate, todayUtc } from '@/lib/ecran'
 import { getScreenInfo, getSupportWhatsapp } from '@/lib/ecran-config'
 
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export default function HomePage({ searchParams }: { searchParams?: { annule?: string } }) {
   return (
     <div className="bg-[#F4F3EE] min-h-screen">
-      <BookingForm
+      <BookingWizard
         today={toIsoDate(todayUtc())}
         screen={getScreenInfo()}
         cancelled={searchParams?.annule === '1'}
