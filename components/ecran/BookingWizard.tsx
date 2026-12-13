@@ -60,11 +60,9 @@ const SCREEN_RATIO = SCREEN_WIDTH / SCREEN_HEIGHT
 const SCREEN_SIZE = `${SCREEN_WIDTH} × ${SCREEN_HEIGHT} px`
 const SCREEN_SIZE_2X = `${SCREEN_WIDTH * 2} × ${SCREEN_HEIGHT * 2} px`
 const DRAFT_KEY = 'suguly:brouillon'
-const EXAMPLES: Array<{ text: string; style: MessageStyleId }> = [
-  { text: 'Joyeux anniversaire Awa !', style: 'festif' },
-  { text: 'Félicitations Moussa et Fatou', style: 'mariage' },
-  { text: 'Restaurant Le Baobab, ouvert tous les soirs', style: 'vif' },
-]
+// Ce qui défile sur le panneau de l'accueil : un visuel prêt à diffuser, puis un message écrit.
+type Example = { image: string } | { text: string; style: MessageStyleId }
+const EXAMPLES: Example[] = [{ image: '/votre-pub-ici.png' }, { text: 'Joyeux anniversaire Awa !', style: 'festif' }]
 const STEP_TITLES = ['', 'Votre message', 'La date', 'Votre numéro', 'Paiement']
 
 function Radio({ on }: { on: boolean }) {
@@ -102,7 +100,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [example, setExample] = useState(0)
-  const [exampleUrl, setExampleUrl] = useState<string | null>(null)
+  const [exampleUrl, setExampleUrl] = useState<string | null>('/votre-pub-ici.png')
   const topRef = useRef<HTMLDivElement>(null)
 
   const todayDate = useMemo(() => parseIsoDate(today) ?? new Date(), [today])
@@ -229,10 +227,15 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // L'exemple de la présentation est dessiné avec les mêmes modèles que les vrais messages.
   useEffect(() => {
     if (step !== 0) return
+    const shown = EXAMPLES[example]
+    if ('image' in shown) {
+      setExampleUrl(shown.image)
+      return
+    }
     let stale = false
     loadMessageFonts().then(() => {
       if (stale) return
-      const canvas = drawMessage(EXAMPLES[example].text, EXAMPLES[example].style)
+      const canvas = drawMessage(shown.text, shown.style)
       setExampleUrl(canvas ? canvas.toDataURL('image/png') : null)
     })
     return () => {
@@ -244,7 +247,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   useEffect(() => {
     if (step !== 0) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 2600)
+    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 3500)
     return () => window.clearInterval(timer)
   }, [step])
 
