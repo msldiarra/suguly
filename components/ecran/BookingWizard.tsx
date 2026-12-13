@@ -21,7 +21,23 @@ import {
   toIsoDate,
   type FormulaId,
 } from '@/lib/ecran'
+import {
+  AD_BADGE_MAX,
+  AD_OFFER_MAX,
+  AD_PHONE_MAX,
+  AD_PLACE_MAX,
+  AD_SHOP_MAX,
+  AD_TEMPLATES,
+  EMPTY_AD_FIELDS,
+  adFieldsError,
+  adSummary,
+  getAdTemplate,
+  isAdTemplateId,
+  type AdFields,
+  type AdTemplateId,
+} from '@/lib/ad-templates'
 import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
+import { drawAd, loadAdFonts, loadPhoto } from '@/lib/render-ad'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
 import { track } from '@/lib/track'
 import { Logo } from './Logo'
@@ -44,7 +60,7 @@ interface Props {
 }
 
 type Kind = 'PERSO' | 'PRO'
-type Mode = 'TEXT' | 'IMAGE'
+type Mode = 'TEXT' | 'IMAGE' | 'TEMPLATE'
 // 0 : présentation. 1 à 4 : étapes de la réservation.
 type Step = 0 | 1 | 2 | 3 | 4
 
@@ -97,6 +113,10 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [templateId, setTemplateId] = useState<AdTemplateId>('arrivage')
+  const [ad, setAd] = useState<AdFields>(EMPTY_AD_FIELDS)
+  const [adPhoto, setAdPhoto] = useState<File | null>(null)
+  const [adPhotoImage, setAdPhotoImage] = useState<HTMLImageElement | null>(null)
   const [week, setWeek] = useState(false)
   const [dayOffset, setDayOffset] = useState<number | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -110,6 +130,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const todayDate = useMemo(() => parseIsoDate(today) ?? new Date(), [today])
   const formula: FormulaId = kind === 'PERSO' ? 'PERSO' : week ? 'PRO_SEMAINE' : 'PRO_JOUR'
   const current = FORMULAS[formula]
+  const template = getAdTemplate(templateId)
   const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
   const period = startDate ? describePeriod(formula, startDate) : ''
   const waLink = `https://wa.me/${supportWhatsapp}`
@@ -149,6 +170,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // Reprise du brouillon (texte, date, numéro) après un rechargement ou un paiement annulé.
   useEffect(() => {
     let restoredStep: Step = 0
+    let draftMode: unknown = null
     try {
       const raw = window.sessionStorage.getItem(DRAFT_KEY)
       if (raw) {
@@ -158,11 +180,25 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
         if (typeof draft.week === 'boolean') setWeek(draft.week)
         if (MESSAGE_STYLES.some((style) => style.id === draft.styleId)) setStyleId(draft.styleId)
         if (typeof draft.whatsapp === 'string') setWhatsapp(draft.whatsapp)
+        if (draft.mode === 'TEMPLATE' && draft.kind === 'PRO') setMode('TEMPLATE')
+        if (isAdTemplateId(draft.templateId)) setTemplateId(draft.templateId)
+        if (draft.ad && typeof draft.ad === 'object') {
+          const saved = draft.ad as Record<string, unknown>
+          const read = (key: keyof AdFields, max: number) => (typeof saved[key] === 'string' ? (saved[key] as string).slice(0, max) : '')
+          setAd({
+            shop: read('shop', AD_SHOP_MAX),
+            offer: read('offer', AD_OFFER_MAX),
+            badge: read('badge', AD_BADGE_MAX),
+            place: read('place', AD_PLACE_MAX),
+            phone: read('phone', AD_PHONE_MAX),
+          })
+        }
         if (typeof draft.date === 'string') {
           const saved = parseIsoDate(draft.date)
           const offset = saved ? Math.round((saved.getTime() - todayDate.getTime()) / 86400000) : 0
           if (offset >= 1 && offset <= CALENDAR_START_DAYS) setDayOffset(offset)
         }
+        draftMode = draft.mode
         if (cancelled && draft.kind) restoredStep = draft.mode === 'TEXT' && draft.text ? 4 : 1
       }
     } catch {
@@ -172,7 +208,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
       track('payment_cancelled')
       setStep(restoredStep)
       setError(
-        restoredStep === 1
+        restoredStep === 1 && draftMode === 'IMAGE'
           ? 'Paiement annulé. Ajoutez de nouveau votre image pour reprendre.'
           : 'Paiement annulé. Vous pouvez reprendre votre réservation.'
       )
@@ -184,12 +220,12 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     try {
       window.sessionStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ kind, mode, text, styleId, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
+        JSON.stringify({ kind, mode, text, styleId, templateId, ad, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
       )
     } catch {
       // Stockage indisponible : sans conséquence.
     }
-  }, [kind, mode, text, styleId, week, whatsapp, startDate])
+  }, [kind, mode, text, styleId, templateId, ad, week, whatsapp, startDate])
 
   useEffect(() => {
     setImageSize(null)
@@ -211,12 +247,19 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
   // Dessine le message écrit dans le modèle choisi : cette image est aussi celle qui sera diffusée.
   useEffect(() => {
-    if (mode !== 'TEXT' || !text.trim()) {
+    if (mode === 'IMAGE' || (mode === 'TEXT' && !text.trim())) {
       setRenderedUrl(null)
       return
     }
     let cancelledRender = false
     const timer = window.setTimeout(async () => {
+      if (mode === 'TEMPLATE') {
+        await loadAdFonts()
+        if (cancelledRender) return
+        const canvas = drawAd(templateId, ad, adPhotoImage)
+        setRenderedUrl(canvas ? canvas.toDataURL('image/jpeg', 0.85) : null)
+        return
+      }
       await loadMessageFonts()
       if (cancelledRender) return
       const canvas = drawMessage(text, styleId)
@@ -226,7 +269,22 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
       cancelledRender = true
       window.clearTimeout(timer)
     }
-  }, [mode, text, styleId])
+  }, [mode, text, styleId, templateId, ad, adPhotoImage])
+
+  // Photo du produit pour un modèle de publicité.
+  useEffect(() => {
+    if (!adPhoto) {
+      setAdPhotoImage(null)
+      return
+    }
+    let stale = false
+    loadPhoto(adPhoto).then((image) => {
+      if (!stale) setAdPhotoImage(image)
+    })
+    return () => {
+      stale = true
+    }
+  }, [adPhoto])
 
   // L'exemple de la présentation est dessiné avec les mêmes modèles que les vrais messages.
   useEffect(() => {
@@ -271,6 +329,19 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     setFile(picked)
   }
 
+  function onAdPhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0] ?? null
+    if (!picked) return
+    if (!ALLOWED_IMAGE_TYPES.includes(picked.type)) return setError('Format non accepté. Choisissez une photo JPG ou PNG.')
+    setError(null)
+    setAdPhoto(picked)
+  }
+
+  function setAdField(key: keyof AdFields, value: string) {
+    setAd((fields) => ({ ...fields, [key]: value }))
+    setError(null)
+  }
+
   function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     acceptFile(e.target.files?.[0] ?? null)
   }
@@ -285,6 +356,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     if (!kind) return 'Choisissez d’abord le type de message.'
     if (mode === 'TEXT' && !text.trim()) return 'Écrivez votre message.'
     if (mode === 'IMAGE' && !file) return 'Ajoutez votre image, ou choisissez « Écrire un texte ».'
+    if (mode === 'TEMPLATE') return adFieldsError(templateId, ad)
     return null
   }
 
@@ -328,6 +400,14 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
       const canvas = drawMessage(text, styleId)
       const rendered = canvas ? await canvasToFile(canvas, `message-${styleId}.png`) : null
       if (rendered) body.set('image', rendered)
+    }
+    if (mode === 'TEMPLATE') {
+      body.set('text', adSummary(templateId, ad, MAX_TEXT_LENGTH))
+      await loadAdFonts()
+      const canvas = drawAd(templateId, ad, adPhotoImage)
+      const rendered = canvas ? await canvasToFile(canvas, `publicite-${templateId}.png`) : null
+      if (!rendered) return setError('Impossible de préparer votre publicité. Réessayez, ou envoyez une image.')
+      body.set('image', rendered)
     }
     body.set('website', website)
 
@@ -450,6 +530,41 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </ol>
             </div>
 
+            {/* Commerçants : une publicité sans graphiste, à partir d'un modèle. */}
+            <section className="bg-[#101014] text-white rounded-2xl p-[18px] flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:p-7">
+              <div className="flex flex-col gap-2.5">
+                <div className="text-sm font-bold text-[#FFD500]">Commerçants</div>
+                <h2 className="m-0 text-[28px] leading-[1.1] uppercase" style={ANTON}>
+                  Annoncez vos promotions et vos arrivages
+                </h2>
+                <p className="m-0 text-[15px] leading-[1.4] text-[#D9D9DE]">
+                  Votre boutique sur écran géant, à deux pas de vos clients. Sans graphiste : choisissez un modèle et
+                  remplissez-le.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2.5 lg:shrink-0 lg:items-start">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[34px] leading-none text-[#FFD500]" style={ANTON}>
+                    {formatFcfa(FORMULAS.PRO_JOUR.price)}
+                  </span>
+                  <span className="text-[15px] font-bold text-[#D9D9DE]">la journée</span>
+                </div>
+                <button
+                  type="button"
+                  className="w-full lg:w-auto lg:px-10 min-h-[54px] rounded-xl bg-[#FFD500] text-[#101014] text-[20px] uppercase flex items-center justify-center"
+                  style={ANTON}
+                  onClick={() => {
+                    track('start_booking', { entry: 'commercant' })
+                    setKind('PRO')
+                    setMode('TEMPLATE')
+                    goTo(1)
+                  }}
+                >
+                  Créer ma publicité
+                </button>
+              </div>
+            </section>
+
             <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-stretch">
             <section className="bg-white rounded-2xl overflow-hidden flex flex-col">
               <div className="px-[18px] pt-4 pb-[18px] flex flex-col gap-1.5">
@@ -557,6 +672,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                     aria-pressed={kind === 'PERSO'}
                     onClick={() => {
                       setKind('PERSO')
+                      if (mode === 'TEMPLATE') setMode('TEXT')
                       setError(null)
                     }}
                     className={`${CHOICE} ${kind === 'PERSO' ? 'bg-[#FFD500]' : 'bg-white'}`}
@@ -598,7 +714,22 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
                 {kind ? (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className={`grid gap-2 ${kind === 'PRO' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                      {kind === 'PRO' ? (
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'TEMPLATE'}
+                          onClick={() => {
+                            setMode('TEMPLATE')
+                            setError(null)
+                          }}
+                          className={`min-h-[50px] px-1 text-[14px] leading-tight font-bold border-2 border-[#101014] rounded-[10px] ${
+                            mode === 'TEMPLATE' ? 'bg-[#FFD500]' : 'bg-white'
+                          }`}
+                        >
+                          Utiliser un modèle
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         aria-pressed={mode === 'TEXT'}
@@ -606,7 +737,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                           setMode('TEXT')
                           setError(null)
                         }}
-                        className={`min-h-[50px] text-[15px] font-bold border-2 border-[#101014] rounded-[10px] ${
+                        className={`min-h-[50px] px-1 text-[14px] leading-tight font-bold border-2 border-[#101014] rounded-[10px] ${
                           mode === 'TEXT' ? 'bg-[#FFD500]' : 'bg-white'
                         }`}
                       >
@@ -619,7 +750,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                           setMode('IMAGE')
                           setError(null)
                         }}
-                        className={`min-h-[50px] text-[15px] font-bold border-2 border-[#101014] rounded-[10px] ${
+                        className={`min-h-[50px] px-1 text-[14px] leading-tight font-bold border-2 border-[#101014] rounded-[10px] ${
                           mode === 'IMAGE' ? 'bg-[#FFD500]' : 'bg-white'
                         }`}
                       >
@@ -627,7 +758,146 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                       </button>
                     </div>
 
-                    {mode === 'TEXT' ? (
+                    {mode === 'TEMPLATE' ? (
+                      <div className="flex flex-col gap-4">
+                        <div className="flex flex-col gap-2">
+                          <div className="text-base font-bold">Choisissez un modèle</div>
+                          <div className="grid grid-cols-3 gap-2.5">
+                            {AD_TEMPLATES.map((option) => (
+                              <button
+                                key={option.id}
+                                type="button"
+                                aria-pressed={templateId === option.id}
+                                onClick={() => {
+                                  setTemplateId(option.id)
+                                  setError(null)
+                                  track('select_template', { template: option.id })
+                                }}
+                                className="flex flex-col items-center gap-1"
+                              >
+                                <span
+                                  className={`w-full h-[56px] rounded-[10px] flex items-center justify-center text-[17px] uppercase border-2 ${
+                                    templateId === option.id
+                                      ? 'border-[#101014] ring-2 ring-[#101014] ring-offset-2 ring-offset-[#F4F3EE]'
+                                      : 'border-transparent'
+                                  }`}
+                                  style={{ ...ANTON, background: option.background, color: option.accent }}
+                                >
+                                  {option.swatch}
+                                </span>
+                                <span className={`text-[13px] ${templateId === option.id ? 'font-bold' : ''}`}>{option.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="ad-shop" className="text-base font-bold">
+                            Nom de votre boutique
+                          </label>
+                          <input
+                            id="ad-shop"
+                            type="text"
+                            maxLength={AD_SHOP_MAX}
+                            value={ad.shop}
+                            onChange={(e) => setAdField('shop', e.target.value)}
+                            placeholder="Ex. : Boutique Awa"
+                            className={INPUT}
+                          />
+                        </div>
+
+                        {template.hasBadge ? (
+                          <div className="flex flex-col gap-1.5">
+                            <label htmlFor="ad-badge" className="text-base font-bold">
+                              Votre remise ou votre prix
+                            </label>
+                            <input
+                              id="ad-badge"
+                              type="text"
+                              maxLength={AD_BADGE_MAX}
+                              value={ad.badge}
+                              onChange={(e) => setAdField('badge', e.target.value)}
+                              placeholder="Ex. : -20 % ou 5 000 F"
+                              className={INPUT}
+                            />
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="ad-offer" className="text-base font-bold">
+                            {template.offerLabel}
+                          </label>
+                          <input
+                            id="ad-offer"
+                            type="text"
+                            maxLength={AD_OFFER_MAX}
+                            value={ad.offer}
+                            onChange={(e) => setAdField('offer', e.target.value)}
+                            placeholder={template.offerPlaceholder}
+                            className={INPUT}
+                          />
+                          <div className="text-sm text-[#3A3A44]">{AD_OFFER_MAX} caractères maximum, pour rester lisible de loin.</div>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="ad-place" className="text-base font-bold">
+                            Où vous trouver
+                          </label>
+                          <input
+                            id="ad-place"
+                            type="text"
+                            maxLength={AD_PLACE_MAX}
+                            value={ad.place}
+                            onChange={(e) => setAdField('place', e.target.value)}
+                            placeholder="Ex. : Marché des Halles, allée 3"
+                            className={INPUT}
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="ad-phone" className="text-base font-bold">
+                            Téléphone à afficher (facultatif)
+                          </label>
+                          <input
+                            id="ad-phone"
+                            type="tel"
+                            inputMode="tel"
+                            maxLength={AD_PHONE_MAX}
+                            value={ad.phone}
+                            onChange={(e) => setAdField('phone', e.target.value)}
+                            placeholder="Ex. : 70 00 00 00"
+                            className={INPUT}
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <div className="text-base font-bold">Photo du produit (facultatif)</div>
+                          <label className="relative cursor-pointer bg-white border-2 border-dashed border-[#101014] rounded-xl px-4 py-4 flex flex-col items-center gap-1 text-center">
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png"
+                              onChange={onAdPhotoChange}
+                              className="absolute opacity-0 w-px h-px"
+                            />
+                            <span className="text-base font-bold break-all">
+                              {adPhoto ? adPhoto.name : 'Prendre ou choisir une photo'}
+                            </span>
+                            <span className="text-sm text-[#3A3A44]">
+                              {adPhoto ? 'Touchez pour la remplacer' : 'Sans photo, le texte prend toute la largeur.'}
+                            </span>
+                          </label>
+                          {adPhoto ? (
+                            <button
+                              type="button"
+                              onClick={() => setAdPhoto(null)}
+                              className="self-start min-h-[44px] text-[15px] font-bold underline"
+                            >
+                              Retirer la photo
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : mode === 'TEXT' ? (
                       <div className="flex flex-col gap-2">
                         <label htmlFor="texte" className="text-base font-bold">
                           Écrivez votre message ici
@@ -747,9 +1017,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         imageUrl={previewImage}
                         placeholder={mode === 'TEXT' ? 'Votre message apparaîtra ici' : 'Votre image apparaîtra ici'}
                         caption={
-                          mode === 'TEXT'
-                            ? 'C’est exactement cette image qui passera sur l’écran.'
-                            : 'Aperçu de votre image sur l’écran.'
+                          mode === 'IMAGE'
+                            ? 'Aperçu de votre image sur l’écran.'
+                            : 'C’est exactement cette image qui passera sur l’écran.'
                         }
                       />
                     </div>
