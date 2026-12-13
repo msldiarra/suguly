@@ -139,6 +139,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { tou
                       Télécharger l’image
                     </a>
                   </div>
+                  {b.messageText ? <span className="text-[#6B6B6B]">Texte saisi : « {b.messageText} »</span> : null}
                 </>
               ) : (
                 <span className="font-medium">« {b.messageText} »</span>

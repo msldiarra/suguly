@@ -8,15 +8,19 @@ import {
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
   addDays,
-  calendarLength,
+  calendarRange,
   describePeriod,
   formatFcfa,
+  monthLong,
   monthShort,
+  nextSaturdayOffset,
   normalizeMaliPhone,
   parseIsoDate,
   toIsoDate,
   type FormulaId,
 } from '@/lib/ecran'
+import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
+import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
 import { track } from '@/lib/track'
 import { ScreenPreview } from './ScreenPreview'
 
@@ -42,13 +46,18 @@ type Step = 0 | 1 | 2 | 3 | 4
 
 const ANTON = { fontFamily: "'Anton', Impact, sans-serif", fontWeight: 400 } as const
 const WEEKDAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+const WEEK_HEADER = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const INPUT =
   'w-full min-h-[54px] px-3.5 py-3 text-[18px] text-[#101014] bg-white border-2 border-[#101014] rounded-[10px]'
 const PRIMARY =
   'w-full min-h-[58px] rounded-xl bg-[#101014] text-[#FFD500] text-[22px] uppercase flex items-center justify-center disabled:opacity-60'
 const CHOICE = 'w-full text-left border-2 border-[#101014] rounded-xl p-4 flex items-center gap-3'
 const DRAFT_KEY = 'suguly:brouillon'
-const EXAMPLES = ['Joyeux anniversaire Awa !', 'Félicitations Moussa et Fatou', 'Restaurant Le Baobab, ouvert tous les soirs']
+const EXAMPLES: Array<{ text: string; style: MessageStyleId }> = [
+  { text: 'Joyeux anniversaire Awa !', style: 'festif' },
+  { text: 'Félicitations Moussa et Fatou', style: 'mariage' },
+  { text: 'Restaurant Le Baobab, ouvert tous les soirs', style: 'vif' },
+]
 const STEP_TITLES = ['', 'Votre message', 'La date', 'Votre numéro', 'Paiement']
 
 function Radio({ on }: { on: boolean }) {
@@ -73,6 +82,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [kind, setKind] = useState<Kind | null>(null)
   const [mode, setMode] = useState<Mode>('TEXT')
   const [text, setText] = useState('')
+  const [styleId, setStyleId] = useState<MessageStyleId>('classique')
+  const [renderedUrl, setRenderedUrl] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [week, setWeek] = useState(false)
@@ -82,6 +93,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [example, setExample] = useState(0)
+  const [exampleUrl, setExampleUrl] = useState<string | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
 
   const todayDate = useMemo(() => parseIsoDate(today) ?? new Date(), [today])
@@ -90,6 +102,16 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
   const period = startDate ? describePeriod(formula, startDate) : ''
   const waLink = `https://wa.me/${supportWhatsapp}`
+  const range = calendarRange(todayDate, formula, dayOffset)
+  const saturdayOffset = nextSaturdayOffset(todayDate)
+  const firstShown = addDays(todayDate, 1)
+  const lastShown = addDays(todayDate, range.end)
+  const calendarTitle =
+    firstShown.getUTCMonth() === lastShown.getUTCMonth()
+      ? `${monthLong(firstShown)} ${firstShown.getUTCFullYear()}`
+      : firstShown.getUTCFullYear() === lastShown.getUTCFullYear()
+        ? `${monthLong(firstShown)} – ${monthLong(lastShown)} ${lastShown.getUTCFullYear()}`
+        : `${monthLong(firstShown)} ${firstShown.getUTCFullYear()} – ${monthLong(lastShown)} ${lastShown.getUTCFullYear()}`
   const supportLabel = `+${supportWhatsapp.slice(0, 3)} ${supportWhatsapp.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}`
 
   // Change d'étape, en gardant le bouton « retour » du téléphone utilisable.
@@ -123,6 +145,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
         if (draft.kind === 'PERSO' || draft.kind === 'PRO') setKind(draft.kind)
         if (typeof draft.text === 'string') setText(draft.text.slice(0, MAX_TEXT_LENGTH))
         if (typeof draft.week === 'boolean') setWeek(draft.week)
+        if (MESSAGE_STYLES.some((style) => style.id === draft.styleId)) setStyleId(draft.styleId)
         if (typeof draft.whatsapp === 'string') setWhatsapp(draft.whatsapp)
         if (typeof draft.date === 'string') {
           const saved = parseIsoDate(draft.date)
@@ -150,12 +173,12 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     try {
       window.sessionStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ kind, mode, text, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
+        JSON.stringify({ kind, mode, text, styleId, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
       )
     } catch {
       // Stockage indisponible : sans conséquence.
     }
-  }, [kind, mode, text, week, whatsapp, startDate])
+  }, [kind, mode, text, styleId, week, whatsapp, startDate])
 
   useEffect(() => {
     if (!file) {
@@ -166,6 +189,39 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     setPreviewUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [file])
+
+  // Dessine le message écrit dans le modèle choisi : cette image est aussi celle qui sera diffusée.
+  useEffect(() => {
+    if (mode !== 'TEXT' || !text.trim()) {
+      setRenderedUrl(null)
+      return
+    }
+    let cancelledRender = false
+    const timer = window.setTimeout(async () => {
+      await loadMessageFonts()
+      if (cancelledRender) return
+      const canvas = drawMessage(text, styleId)
+      setRenderedUrl(canvas ? canvas.toDataURL('image/png') : null)
+    }, 120)
+    return () => {
+      cancelledRender = true
+      window.clearTimeout(timer)
+    }
+  }, [mode, text, styleId])
+
+  // L'exemple de la présentation est dessiné avec les mêmes modèles que les vrais messages.
+  useEffect(() => {
+    if (step !== 0) return
+    let stale = false
+    loadMessageFonts().then(() => {
+      if (stale) return
+      const canvas = drawMessage(EXAMPLES[example].text, EXAMPLES[example].style)
+      setExampleUrl(canvas ? canvas.toDataURL('image/png') : null)
+    })
+    return () => {
+      stale = true
+    }
+  }, [step, example])
 
   // Exemples qui défilent sur l'écran de présentation.
   useEffect(() => {
@@ -232,7 +288,14 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     body.set('date', toIsoDate(startDate))
     body.set('whatsapp', whatsapp)
     if (mode === 'IMAGE' && file) body.set('image', file)
-    if (mode === 'TEXT') body.set('text', text.trim())
+    if (mode === 'TEXT') {
+      body.set('text', text.trim())
+      // On joint l'image du message telle que le client l'a vue : c'est le fichier à diffuser.
+      await loadMessageFonts()
+      const canvas = drawMessage(text, styleId)
+      const rendered = canvas ? await canvasToFile(canvas, `message-${styleId}.png`) : null
+      if (rendered) body.set('image', rendered)
+    }
     body.set('website', website)
 
     setSubmitting(true)
@@ -255,75 +318,104 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     }
   }
 
-  const previewText = mode === 'TEXT' ? text : ''
-  const previewImage = mode === 'IMAGE' ? previewUrl : null
+  // Tant que l'image du texte n'est pas prête, on affiche le texte brut.
+  const previewText = mode === 'TEXT' && !renderedUrl ? text : ''
+  const previewImage = mode === 'IMAGE' ? previewUrl : renderedUrl
 
   return (
     <div ref={topRef} className="w-full max-w-[480px] mx-auto bg-[#F4F3EE] text-[#101014] flex flex-col font-medium min-h-screen">
       {/* ------------------------------------------------------------ Présentation */}
       {step === 0 ? (
         <>
-          <header className="bg-[#101014] text-white px-5 pt-5 pb-6 flex flex-col gap-3">
+          <header className="bg-[#101014] text-white px-5 pt-4 pb-5 flex flex-col gap-3">
             <div className="text-2xl text-[#FFD500]" style={ANTON}>
               suguly
             </div>
-            <h1 className="m-0 text-[40px] leading-[1.08] uppercase" style={ANTON}>
+            <h1 className="m-0 text-[36px] leading-[1.08] uppercase" style={ANTON}>
               Votre message.
               <br />
               Sur écran géant.
             </h1>
-            <p className="m-0 text-[17px] leading-[1.45] text-[#D9D9DE]">
-              Faites passer un anniversaire, des félicitations ou la publicité de votre commerce sur un écran géant, en
-              pleine rue à Bamako.
+            <p className="m-0 text-base leading-[1.4] text-[#D9D9DE]">
+              Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.
             </p>
+
+            {screen.photoUrl ? (
+              <figure className="m-0 flex flex-col gap-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={screen.photoUrl}
+                  alt={`L’écran géant : ${screen.name}`}
+                  className="w-full aspect-video object-cover rounded-xl"
+                />
+                <figcaption className="text-sm text-[#D9D9DE]">L’écran : {screen.name}</figcaption>
+              </figure>
+            ) : (
+              <div className="bg-[#F4F3EE] rounded-xl px-3 pt-3 pb-2">
+                <ScreenPreview
+                  text={exampleUrl ? '' : EXAMPLES[example].text}
+                  imageUrl={exampleUrl}
+                  caption={`Exemple · Écran : ${screen.name}`}
+                />
+              </div>
+            )}
+
+            <div className="flex items-end justify-between gap-3">
+              <div className="flex flex-col">
+                <span className="text-sm font-bold text-[#D9D9DE]">À partir de</span>
+                <span className="text-[38px] leading-none text-[#FFD500]" style={ANTON}>
+                  5 000 F
+                </span>
+              </div>
+              <span className="text-sm text-[#D9D9DE] text-right">
+                Sans compte
+                <br />
+                Paiement Orange Money
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="w-full min-h-[58px] rounded-xl bg-[#FFD500] text-[#101014] text-[22px] uppercase flex items-center justify-center"
+              style={ANTON}
+              onClick={() => {
+                track('start_booking')
+                goTo(1)
+              }}
+            >
+              Créer mon message
+            </button>
           </header>
 
           <div className="px-4 pt-5 pb-6 flex flex-col gap-5">
-            <ScreenPreview text={EXAMPLES[example]} caption={`L’écran : ${screen.name}`} />
-
-            <ol className="m-0 p-0 list-none flex flex-col gap-3">
-              {[
-                ['Écrivez votre message', 'ou envoyez votre image.'],
-                ['Choisissez la date', 'où il passe sur l’écran.'],
-                ['Payez par Orange Money', 'et recevez la photo de votre message à l’écran.'],
-              ].map(([title, detail], index) => (
-                <li key={title} className="bg-white rounded-2xl p-4 flex items-center gap-3.5">
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 w-[38px] h-[38px] rounded-full bg-[#101014] text-[#FFD500] text-[20px] flex items-center justify-center"
-                    style={ANTON}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="text-base leading-[1.35]">
-                    <strong className="font-bold">{title}</strong> {detail}
-                  </span>
-                </li>
-              ))}
-            </ol>
-
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                className={PRIMARY}
-                style={ANTON}
-                onClick={() => {
-                  track('start_booking')
-                  goTo(1)
-                }}
-              >
-                Créer mon message
-              </button>
-              <p className="m-0 text-center text-[15px] text-[#3A3A44]">
-                Dès 5 000 F · 2 minutes · sans créer de compte
-              </p>
+            <div className="flex flex-col gap-3">
+              <h2 className="m-0 text-xl uppercase" style={ANTON}>
+                Comment ça marche ?
+              </h2>
+              <ol className="m-0 p-0 list-none flex flex-col gap-2.5">
+                {[
+                  ['Créez votre message', 'Écrivez-le et choisissez un style, ou envoyez votre image.'],
+                  ['Choisissez la date', 'Le jour où il passe sur l’écran.'],
+                  ['Payez par Orange Money', 'Vous recevez la photo de votre message à l’écran.'],
+                ].map(([title, detail], index) => (
+                  <li key={title} className="bg-white rounded-2xl p-4 flex items-center gap-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 w-[38px] h-[38px] rounded-full bg-[#101014] text-[#FFD500] text-[20px] flex items-center justify-center"
+                      style={ANTON}
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="flex flex-col text-base leading-[1.35]">
+                      <strong className="font-bold">{title}</strong>
+                      <span className="text-[15px] text-[#3A3A44]">{detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
             </div>
 
             <section className="bg-white rounded-2xl overflow-hidden flex flex-col">
-              {screen.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={screen.photoUrl} alt={`Écran : ${screen.name}`} className="w-full h-[190px] object-cover" />
-              ) : null}
               <div className="px-[18px] pt-4 pb-[18px] flex flex-col gap-1.5">
                 <div className="text-sm font-bold text-[#3A3A44]">Où se trouve l’écran ?</div>
                 <div className="text-2xl uppercase" style={ANTON}>
@@ -402,9 +494,15 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                     className={`${CHOICE} ${kind === 'PERSO' ? 'bg-[#FFD500]' : 'bg-white'}`}
                   >
                     <Radio on={kind === 'PERSO'} />
-                    <span className="flex flex-col gap-0.5">
+                    <span className="flex-1 flex flex-col gap-0.5">
                       <span className="text-[17px] font-bold">Un message personnel</span>
-                      <span className="text-sm text-[#2B2B33]">Anniversaire, mariage, félicitations, bonne nouvelle.</span>
+                      <span className="text-sm text-[#2B2B33]">Anniversaire, mariage, félicitations.</span>
+                    </span>
+                    <span className="flex flex-col items-end whitespace-nowrap">
+                      <span className="text-[22px] leading-none" style={ANTON}>
+                        {formatFcfa(FORMULAS.PERSO.price)}
+                      </span>
+                      <span className="text-xs font-bold text-[#2B2B33]">la soirée</span>
                     </span>
                   </button>
                   <button
@@ -417,9 +515,15 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                     className={`${CHOICE} ${kind === 'PRO' ? 'bg-[#FFD500]' : 'bg-white'}`}
                   >
                     <Radio on={kind === 'PRO'} />
-                    <span className="flex flex-col gap-0.5">
+                    <span className="flex-1 flex flex-col gap-0.5">
                       <span className="text-[17px] font-bold">Une publicité</span>
-                      <span className="text-sm text-[#2B2B33]">Pour un commerce, une entreprise ou un événement.</span>
+                      <span className="text-sm text-[#2B2B33]">Commerce, entreprise, événement.</span>
+                    </span>
+                    <span className="flex flex-col items-end whitespace-nowrap">
+                      <span className="text-xs font-bold text-[#2B2B33]">dès</span>
+                      <span className="text-[22px] leading-none" style={ANTON}>
+                        {formatFcfa(FORMULAS.PRO_JOUR.price)}
+                      </span>
                     </span>
                   </button>
                 </div>
@@ -477,6 +581,38 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         <div className="text-sm text-[#3A3A44]">
                           {text.length} / {MAX_TEXT_LENGTH} caractères
                         </div>
+
+                        <div className="text-base font-bold mt-1">Choisissez un style</div>
+                        <div className="grid grid-cols-4 gap-2">
+                          {MESSAGE_STYLES.map((style) => (
+                            <button
+                              key={style.id}
+                              type="button"
+                              aria-pressed={styleId === style.id}
+                              onClick={() => {
+                                setStyleId(style.id)
+                                track('select_style', { style: style.id })
+                              }}
+                              className="flex flex-col items-center gap-1"
+                            >
+                              <span
+                                className={`w-full h-[52px] rounded-[10px] flex items-center justify-center text-lg border-2 ${
+                                  styleId === style.id ? 'border-[#101014] ring-2 ring-[#101014] ring-offset-2 ring-offset-[#F4F3EE]' : 'border-[#C9C8C2]'
+                                }`}
+                                style={{
+                                  background: style.background,
+                                  color: style.color,
+                                  fontFamily: style.font === 'anton' ? "'Anton', Impact, sans-serif" : "'Playfair Display', Georgia, serif",
+                                  fontStyle: style.font === 'playfair' ? 'italic' : 'normal',
+                                  fontWeight: style.font === 'playfair' ? 700 : 400,
+                                }}
+                              >
+                                Aa
+                              </span>
+                              <span className={`text-[13px] ${styleId === style.id ? 'font-bold' : ''}`}>{style.label}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     ) : (
                       <label className="relative cursor-pointer bg-white border-2 border-dashed border-[#101014] rounded-xl px-4 py-5 flex flex-col items-center gap-1.5 text-center">
@@ -504,8 +640,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         placeholder={mode === 'TEXT' ? 'Votre message apparaîtra ici' : 'Votre image apparaîtra ici'}
                         caption={
                           mode === 'TEXT'
-                            ? 'Aperçu indicatif : nous soignons la mise en forme avant diffusion.'
-                            : 'Aperçu indicatif de votre image sur l’écran.'
+                            ? 'C’est exactement cette image qui passera sur l’écran.'
+                            : 'Aperçu de votre image sur l’écran.'
                         }
                       />
                     </div>
@@ -556,41 +692,70 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   </div>
                 )}
 
-                <div className="bg-white rounded-2xl p-4 flex flex-col gap-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { offset: 1, label: 'Demain' },
+                    ...(saturdayOffset > 1 && saturdayOffset <= CALENDAR_START_DAYS
+                      ? [{ offset: saturdayOffset, label: saturdayOffset < 7 ? 'Ce samedi' : 'Samedi prochain' }]
+                      : []),
+                  ].map((shortcut) => (
+                    <button
+                      key={shortcut.label}
+                      type="button"
+                      aria-pressed={dayOffset === shortcut.offset}
+                      onClick={() => {
+                        setDayOffset(shortcut.offset)
+                        setError(null)
+                      }}
+                      className={`min-h-[48px] text-[15px] font-bold border-2 border-[#101014] rounded-full ${
+                        dayOffset === shortcut.offset ? 'bg-[#FFD500]' : 'bg-white'
+                      }`}
+                    >
+                      {shortcut.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 flex flex-col gap-2.5">
                   <div className="text-base font-bold">
-                    {kind === 'PRO' && week ? 'Touchez le premier jour' : 'Touchez le jour souhaité'}
+                    {kind === 'PRO' && week ? 'Ou touchez le premier jour' : 'Ou touchez le jour souhaité'}
                   </div>
+                  <div className="text-center text-[15px] font-bold capitalize">{calendarTitle}</div>
                   <div className="grid grid-cols-7 gap-1.5">
-                    {Array.from({ length: calendarLength(formula, dayOffset ?? 1) }, (_, i) => i + 1).map((offset) => {
+                    {WEEK_HEADER.map((day) => (
+                      <div key={day} aria-hidden="true" className="text-center text-xs font-bold text-[#3A3A44]">
+                        {day}
+                      </div>
+                    ))}
+                    {Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i).map((offset) => {
                       const d = addDays(todayDate, offset)
                       const on = offset === dayOffset
                       const inRange = dayOffset !== null && offset > dayOffset && offset < dayOffset + current.days
-                      const selectable = offset <= CALENDAR_START_DAYS
-                      const showMonth = offset === 1 || d.getUTCDate() === 1
+                      const selectable = offset >= 1 && offset <= CALENDAR_START_DAYS
+                      const firstOfMonth = d.getUTCDate() === 1
                       return (
                         <button
                           key={offset}
                           type="button"
                           disabled={!selectable}
                           aria-pressed={on}
-                          aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthShort(d)}`}
+                          aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthLong(d)}`}
                           onClick={() => {
                             setDayOffset(offset)
                             setError(null)
                           }}
-                          className={`min-h-[58px] py-1 border-2 rounded-[10px] flex flex-col items-center justify-center ${
+                          className={`min-h-[50px] rounded-[10px] flex flex-col items-center justify-center border-2 ${
                             on
                               ? 'bg-[#101014] text-[#FFD500] border-[#101014]'
                               : inRange
                                 ? 'bg-[#FFD500] border-[#101014]'
                                 : selectable
                                   ? 'bg-white border-[#101014]'
-                                  : 'bg-[#F4F3EE] border-[#C9C8C2] text-[#6B6B73]'
+                                  : 'bg-[#F4F3EE] border-transparent text-[#9A9AA2]'
                           }`}
                         >
-                          <span className="text-[11px] font-bold leading-tight">{WEEKDAYS[d.getUTCDay()]}</span>
                           <span className="text-[17px] font-bold leading-tight">{d.getUTCDate()}</span>
-                          <span className="text-[10px] font-bold leading-tight min-h-[12px]">{showMonth ? monthShort(d) : ''}</span>
+                          {firstOfMonth ? <span className="text-[10px] font-bold leading-tight">{monthShort(d)}</span> : null}
                         </button>
                       )
                     })}
@@ -613,15 +778,15 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
             {step === 3 ? (
               <>
                 <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
-                  Où vous envoyer la photo de votre message ?
+                  Votre numéro WhatsApp
                 </h1>
                 <p className="m-0 text-base leading-[1.45] text-[#2B2B33]">
-                  Le jour de la diffusion, nous vous envoyons sur WhatsApp la photo de votre message à l’écran.
+                  Nous vous y envoyons la confirmation, puis la photo de votre message à l’écran.
                 </p>
 
                 <div className="flex flex-col gap-2">
                   <label htmlFor="wa" className="text-base font-bold">
-                    Votre numéro de téléphone WhatsApp
+                    Numéro WhatsApp
                   </label>
                   <div className="flex items-stretch gap-2">
                     <span className="shrink-0 px-3 flex items-center text-[18px] font-bold bg-[#E7E6E0] border-2 border-[#101014] rounded-[10px]">
@@ -637,11 +802,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         setWhatsapp(e.target.value)
                         setError(null)
                       }}
-                      placeholder="Votre numéro"
+                      placeholder="XX XX XX XX"
                       className={INPUT}
                     />
                   </div>
-                  <div className="text-sm text-[#3A3A44]">8 chiffres. Ce n’est pas un montant : le prix s’affiche à l’étape suivante.</div>
+                  <div className="text-sm text-[#3A3A44]">Aucun compte à créer.</div>
                 </div>
               </>
             ) : null}
@@ -681,14 +846,28 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   </div>
                 </div>
 
-                <div className="border-2 border-[#101014] rounded-xl p-3.5 flex flex-col gap-1.5 text-[15px] leading-[1.45] bg-white">
-                  <strong className="font-bold">Comment payer</strong>
-                  <span>
-                    1. Composez <strong className="font-bold">#144#77#</strong> sur votre téléphone pour obtenir un code
-                    de paiement (valable 2 minutes).
-                  </span>
-                  <span>2. Touchez le bouton ci-dessous.</span>
-                  <span>3. Sur la page Orange Money, entrez votre numéro et ce code.</span>
+                <div className="bg-white border-2 border-[#101014] rounded-xl p-4 flex flex-col gap-4 text-[15px] leading-[1.45]">
+                  <strong className="text-base font-bold">Comment payer avec Orange Money ?</strong>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="font-bold">1. Obtenez votre code de paiement</div>
+                    <div>
+                      Composez <strong className="font-bold">#144#77#</strong> sur votre téléphone. Orange vous donne un
+                      code à 6 chiffres, valable 2 minutes.
+                    </div>
+                    <a
+                      href="tel:%23144%2377%23"
+                      onClick={() => track('ussd_dial')}
+                      className="min-h-[50px] rounded-full border-2 border-[#101014] text-[#101014] font-bold flex items-center justify-center text-center px-3"
+                    >
+                      Composer #144#77# maintenant
+                    </a>
+                  </div>
+
+                  <div className="flex flex-col gap-1 border-t border-[#C9C8C2] pt-3.5">
+                    <div className="font-bold">2. Revenez ici et payez</div>
+                    <div>Touchez le bouton ci-dessous, puis entrez votre numéro et ce code sur la page Orange Money.</div>
+                  </div>
                 </div>
               </>
             ) : null}

@@ -115,13 +115,33 @@ export function describePeriod(formula: FormulaId, start: Date): string {
 /** Nombre de jours proposés comme date de début dans le calendrier. */
 export const CALENDAR_START_DAYS = 21
 
+/** Rang du jour dans une semaine qui commence le lundi (lundi = 0, dimanche = 6). */
+export function mondayIndex(date: Date): number {
+  return (date.getUTCDay() + 6) % 7
+}
+
 /**
- * Nombre de cases à afficher dans le calendrier (multiple de 7) pour que toute la
- * période réservée soit visible, y compris quand elle dépasse les jours proposés.
+ * Bornes du calendrier, en nombre de jours depuis aujourd'hui (0 = aujourd'hui).
+ * Il commence un lundi et finit un dimanche, comme un calendrier mural, et s'allonge
+ * pour montrer toute la période réservée. Les jours d'indice inférieur à 1 sont
+ * affichés mais non réservables.
  */
-export function calendarLength(formula: FormulaId, dayOffset: number): number {
-  const lastDay = dayOffset + FORMULAS[formula].days - 1
-  return Math.ceil(Math.max(CALENDAR_START_DAYS, lastDay) / 7) * 7
+export function calendarRange(today: Date, formula: FormulaId, dayOffset: number | null): { start: number; end: number } {
+  const start = 1 - mondayIndex(addDays(today, 1))
+  const lastDay = Math.max(CALENDAR_START_DAYS, (dayOffset ?? 1) + FORMULAS[formula].days - 1)
+  const end = lastDay + (6 - mondayIndex(addDays(today, lastDay)))
+  return { start, end }
+}
+
+/** Nombre de jours d'ici le prochain samedi (7 si aujourd'hui est samedi). */
+export function nextSaturdayOffset(today: Date): number {
+  return (6 - today.getUTCDay() + 7) % 7 || 7
+}
+
+const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+export function monthLong(date: Date): string {
+  return MONTHS_LONG[date.getUTCMonth()]
 }
 
 const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']

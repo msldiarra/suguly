@@ -23,6 +23,13 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
    selon les variables définies).
 7. `/conditions` présente les conditions de diffusion, d'annulation et de remboursement.
 
+## Messages écrits
+
+Un message écrit est dessiné dans le navigateur, dans l'un des quatre modèles, en image
+PNG de 1280 × 720. Cette image sert d'aperçu et est envoyée avec la réservation : c'est
+le fichier à diffuser, sans mise en forme manuelle. Le format 16:9 est une hypothèse à
+ajuster dans `lib/render-message.ts` selon la résolution réelle de l'écran.
+
 ## Protections
 
 - Limite d'envois du formulaire par adresse IP (10 par 10 minutes, 60 par jour) et champ piège.
@@ -45,6 +52,7 @@ affiche aussi le nombre de réservations commencées, payées et le montant enca
 | `lib/orange-money-webpay.ts` | Appels à l'API Orange Money Web Payment |
 | `lib/admin-auth.ts` | Mot de passe administrateur et cookie de session signé |
 | `lib/ecran-config.ts` | Fiche de l'écran et numéro du service client |
+| `lib/message-styles.ts`, `lib/render-message.ts` | Modèles de message et dessin de l'image diffusée |
 | `lib/notify.ts` | Alerte à l'exploitant quand une réservation est payée |
 | `lib/rate-limit.ts` | Limite d'envois par adresse IP |
 | `lib/track.ts` | Événements de mesure du parcours |

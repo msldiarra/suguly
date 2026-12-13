@@ -5,6 +5,7 @@ import '@fontsource/anton/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-700.css'
+import '@fontsource/playfair-display/latin-700-italic.css'
 import './globals.css'
 
 export const metadata: Metadata = {

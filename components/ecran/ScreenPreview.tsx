@@ -29,7 +29,7 @@ export function ScreenPreview({ text, imageUrl, caption, placeholder }: Props) {
         >
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={imageUrl} alt="Aperçu de votre image sur l’écran" className="w-full h-full object-contain" />
+            <img src={imageUrl} alt="Aperçu du message sur l’écran" className="w-full h-full object-contain" />
           ) : shown ? (
             <p
               className={`m-0 px-4 text-center uppercase leading-[1.15] text-[#FFD500] break-words ${textSize(shown.length)}`}

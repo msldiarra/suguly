@@ -55,8 +55,9 @@ export default function ConditionsPage() {
 
           <Section title="Votre contenu">
             <p className="m-0">
-              Vous envoyez une image (JPG ou PNG, 5 Mo maximum) ou un texte de {MAX_TEXT_LENGTH} caractères maximum, que
-              nous mettons en forme simplement. Chaque contenu est vérifié avant diffusion.
+              Vous envoyez une image (JPG ou PNG, 5 Mo maximum), ou vous écrivez un texte de {MAX_TEXT_LENGTH} caractères
+              maximum et choisissez un style : l’aperçu affiché est l’image diffusée. Chaque contenu est vérifié avant
+              diffusion.
             </p>
             <p className="m-0">Nous refusons notamment :</p>
             <ul className="m-0 pl-5 list-disc flex flex-col gap-1">

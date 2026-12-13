@@ -4,7 +4,9 @@ import {
   CALENDAR_START_DAYS,
   addDays,
   bookingPeriod,
-  calendarLength,
+  calendarRange,
+  mondayIndex,
+  nextSaturdayOffset,
   describePeriod,
   formatFcfa,
   isFormulaId,
@@ -86,17 +88,36 @@ describe('formatFcfa', () => {
 })
 
 describe('calendrier', () => {
-  it('affiche trois semaines par défaut', () => {
-    expect(CALENDAR_START_DAYS).toBe(21)
-    expect(calendarLength('PRO_JOUR', 1)).toBe(21)
-    expect(calendarLength('PERSO', 21)).toBe(21)
+  // Samedi 12 décembre 2026 : demain est un dimanche.
+  const saturday = parseIsoDate('2026-12-12')!
+  // Dimanche 13 décembre 2026 : demain est un lundi.
+  const sunday = parseIsoDate('2026-12-13')!
+
+  it('commence un lundi et finit un dimanche', () => {
+    const range = calendarRange(saturday, 'PRO_JOUR', null)
+    expect(mondayIndex(addDays(saturday, range.start))).toBe(0)
+    expect(mondayIndex(addDays(saturday, range.end))).toBe(6)
+    // Demain (dimanche 13) est en fin de première semaine : la semaine démarre lundi 7.
+    expect(toIsoDate(addDays(saturday, range.start))).toBe('2026-12-07')
+  })
+
+  it('démarre à demain quand demain est un lundi', () => {
+    expect(calendarRange(sunday, 'PERSO', null).start).toBe(1)
+  })
+
+  it('couvre au moins les 21 jours réservables', () => {
+    expect(calendarRange(saturday, 'PERSO', null).end).toBeGreaterThanOrEqual(CALENDAR_START_DAYS)
   })
 
   it('s’allonge pour montrer les 7 jours d’une semaine réservée', () => {
-    // Semaine commençant au 11e jour : se termine au 17e, déjà visible.
-    expect(calendarLength('PRO_SEMAINE', 11)).toBe(21)
-    // Semaine commençant au 18e jour : se termine au 24e, il faut une 4e ligne.
-    expect(calendarLength('PRO_SEMAINE', 18)).toBe(28)
-    expect(calendarLength('PRO_SEMAINE', 21)).toBe(28)
+    const range = calendarRange(saturday, 'PRO_SEMAINE', 21)
+    expect(range.end).toBeGreaterThanOrEqual(27)
+    expect(mondayIndex(addDays(saturday, range.end))).toBe(6)
+  })
+
+  it('trouve le prochain samedi', () => {
+    expect(nextSaturdayOffset(saturday)).toBe(7)
+    expect(nextSaturdayOffset(sunday)).toBe(6)
+    expect(nextSaturdayOffset(parseIsoDate('2026-12-18')!)).toBe(1)
   })
 })
