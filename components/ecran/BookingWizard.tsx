@@ -62,7 +62,11 @@ const SCREEN_SIZE_2X = `${SCREEN_WIDTH * 2} × ${SCREEN_HEIGHT * 2} px`
 const DRAFT_KEY = 'suguly:brouillon'
 // Ce qui défile sur le panneau de l'accueil : un visuel prêt à diffuser, puis un message écrit.
 type Example = { image: string } | { text: string; style: MessageStyleId }
-const EXAMPLES: Example[] = [{ image: '/votre-pub-ici.png' }, { text: 'Joyeux anniversaire Awa !', style: 'festif' }]
+const EXAMPLES: Example[] = [
+  { image: '/votre-pub-ici.png' },
+  { text: 'Joyeux anniversaire Awa !', style: 'festif' },
+  { image: '/exemple-publicite.jpg' },
+]
 const STEP_TITLES = ['', 'Votre message', 'La date', 'Votre numéro', 'Paiement']
 
 function Radio({ on }: { on: boolean }) {
@@ -384,7 +388,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </figure>
             ) : (
               <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
-                <PanelPhoto messageUrl={exampleUrl} caption={`Illustration · Écran : ${screen.name}`} />
+                <PanelPhoto messageUrl={exampleUrl} caption={`Illustration, exemples de messages · Écran : ${screen.name}`} />
               </div>
             )}
 
