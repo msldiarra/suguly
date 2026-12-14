@@ -3,12 +3,12 @@
 
 export function getScreenInfo() {
   return {
-    name: process.env.ECRAN_NOM || 'Avenue de l’OUA, Halles de Bamako',
+    name: process.env.ECRAN_NOM || 'Près du Grand Hôtel de Bamako',
     landmark:
       process.env.ECRAN_REPERE ||
-      'Au carrefour des Halles de Bamako, visible en roulant vers le rond-point de la Tour de l’Afrique.',
+      'Sur la route qui longe le Grand Hôtel, en direction de la grande mairie de Bamako.',
     hours: process.env.ECRAN_HORAIRES || '',
-    mapUrl: process.env.ECRAN_CARTE_URL || 'https://maps.app.goo.gl/ixPiqJdDVmpwY32NA',
+    mapUrl: process.env.ECRAN_CARTE_URL || 'https://maps.app.goo.gl/YcpUTgPH3mgxsviFA',
     photoUrl: process.env.ECRAN_PHOTO_URL || '',
   }
 }
