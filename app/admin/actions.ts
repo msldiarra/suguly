@@ -5,7 +5,14 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ADMIN_COOKIE, checkAdminPassword, createAdminSession, isAdmin, isAdminConfigured } from '@/lib/admin-auth'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
-import { CONTENT_STATUSES, setAdBookingContentStatus, type ContentStatus } from '@/lib/ecran-db'
+import {
+  CONTENT_STATUSES,
+  setAdBookingContentStatus,
+  setAdBookingNote,
+  setAdBookingRefunded,
+  setAdBookingTest,
+  type ContentStatus,
+} from '@/lib/ecran-db'
 
 export async function login(formData: FormData): Promise<void> {
   if (!isAdminConfigured()) redirect('/admin/connexion?erreur=config')
@@ -49,5 +56,33 @@ export async function updateContentStatus(formData: FormData): Promise<void> {
   }
 
   await setAdBookingContentStatus(reference, status as ContentStatus)
+  revalidatePath('/admin')
+}
+
+function readReference(formData: FormData): string {
+  if (!isAdmin()) throw new Error('Non autorisé')
+  const reference = formData.get('reference')
+  if (typeof reference !== 'string' || !/^SUG-[A-Z0-9]{6}$/.test(reference)) throw new Error('Référence invalide')
+  return reference
+}
+
+/** Note qu'un remboursement a été fait par Orange Money. Le virement lui-même reste manuel. */
+export async function updateRefunded(formData: FormData): Promise<void> {
+  const reference = readReference(formData)
+  await setAdBookingRefunded(reference, formData.get('value') === '1')
+  revalidatePath('/admin')
+}
+
+/** Range une réservation parmi les tests : elle sort des chiffres et de la file de diffusion. */
+export async function updateTest(formData: FormData): Promise<void> {
+  const reference = readReference(formData)
+  await setAdBookingTest(reference, formData.get('value') === '1')
+  revalidatePath('/admin')
+}
+
+export async function updateNote(formData: FormData): Promise<void> {
+  const reference = readReference(formData)
+  const note = formData.get('note')
+  await setAdBookingNote(reference, typeof note === 'string' ? note.slice(0, 300) : '')
   revalidatePath('/admin')
 }

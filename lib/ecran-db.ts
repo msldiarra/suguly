@@ -174,8 +174,9 @@ export async function getAdBookingWithFreshStatus(reference: string) {
 
 export async function listAdBookingsForAdmin() {
   return prisma.adBooking.findMany({
-    orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
-    take: 300,
+    // Les plus récentes d'abord : le tableau de bord les trie ensuite par onglet.
+    orderBy: { createdAt: 'desc' },
+    take: 500,
     select: {
       id: true,
       reference: true,
@@ -191,6 +192,9 @@ export async function listAdBookingsForAdmin() {
       paymentStatus: true,
       contentStatus: true,
       omTransactionId: true,
+      refundedAt: true,
+      isTest: true,
+      adminNote: true,
       createdAt: true,
     },
   })
@@ -221,15 +225,14 @@ export async function purgeStaleUnpaidImages(now: Date = new Date()): Promise<vo
   })
 }
 
-export async function getAdBookingStats() {
-  const grouped = await prisma.adBooking.groupBy({ by: ['paymentStatus'], _count: { _all: true }, _sum: { amount: true } })
-  const find = (status: string) => grouped.find((g) => g.paymentStatus === status)
-  const total = grouped.reduce((sum, g) => sum + g._count._all, 0)
-  return {
-    total,
-    paid: find('PAID')?._count._all ?? 0,
-    pending: find('PENDING')?._count._all ?? 0,
-    failed: find('PAYMENT_FAILED')?._count._all ?? 0,
-    revenue: find('PAID')?._sum.amount ?? 0,
-  }
+export async function setAdBookingRefunded(reference: string, refunded: boolean) {
+  await prisma.adBooking.update({ where: { reference }, data: { refundedAt: refunded ? new Date() : null } })
+}
+
+export async function setAdBookingTest(reference: string, isTest: boolean) {
+  await prisma.adBooking.update({ where: { reference }, data: { isTest } })
+}
+
+export async function setAdBookingNote(reference: string, note: string) {
+  await prisma.adBooking.update({ where: { reference }, data: { adminNote: note.trim() || null } })
 }

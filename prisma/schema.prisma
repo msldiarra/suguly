@@ -139,6 +139,9 @@ model AdBooking {
   omTransactionId String?
   omPayToken      String?
   omNotifToken    String?
+  refundedAt      DateTime?
+  isTest          Boolean  @default(false)
+  adminNote       String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
