@@ -7,7 +7,7 @@ export function getScreenInfo() {
     landmark:
       process.env.ECRAN_REPERE ||
       'Sur la route qui longe le Grand Hôtel, en direction de la grande mairie de Bamako.',
-    hours: process.env.ECRAN_HORAIRES || '',
+    hours: process.env.ECRAN_HORAIRES || 'de 7 h à 22 h, tous les jours',
     mapUrl: process.env.ECRAN_CARTE_URL || 'https://maps.app.goo.gl/YcpUTgPH3mgxsviFA',
     photoUrl: process.env.ECRAN_PHOTO_URL || '',
   }

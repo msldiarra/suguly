@@ -849,7 +849,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                             maxLength={AD_PLACE_MAX}
                             value={ad.place}
                             onChange={(e) => setAdField('place', e.target.value)}
-                            placeholder="Ex. : Grand Marché, face à la mosquée"
+                            placeholder="Ex. : Grand Marché, allée 3"
                             className={INPUT}
                           />
                         </div>
