@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSource, computeFunnel, computeSources, deviceOf, isBotUserAgent, parseVisitPayload, periodStart } from '@/lib/funnel'
+import { cleanSource, computeDemo, computeFunnel, computeSources, deviceOf, isBotUserAgent, parseVisitPayload, periodStart } from '@/lib/funnel'
 
 const id = (n: number) => `visiteur-0000-0000-${String(n).padStart(4, '0')}`
 
@@ -15,7 +15,9 @@ describe('entonnoir de réservation', () => {
   })
 
   it('valide les envois du navigateur', () => {
-    expect(parseVisitPayload({ visitorId: id(1), step: 2, source: 'Ecran' })).toEqual({ visitorId: id(1), step: 2, source: 'ecran' })
+    expect(parseVisitPayload({ visitorId: id(1), step: 2, source: 'Ecran' })).toEqual({ visitorId: id(1), step: 2, source: 'ecran', demo: false })
+    expect(parseVisitPayload({ visitorId: id(1), step: 0, demo: true })?.demo).toBe(true)
+    expect(parseVisitPayload({ visitorId: id(1), step: 0, demo: 'oui' })?.demo).toBe(false)
     expect(parseVisitPayload({ visitorId: 'court', step: 1 })).toBeNull()
     expect(parseVisitPayload({ visitorId: id(1), step: 6 })).toBeNull()
     expect(parseVisitPayload({ visitorId: id(1), step: 1.5 })).toBeNull()
@@ -41,6 +43,16 @@ describe('entonnoir de réservation', () => {
       { source: 'direct', visitors: 3, started: 2 },
       { source: 'ecran', visitors: 1, started: 1 },
     ])
+  })
+
+  it('mesure l’usage du champ d’essai', () => {
+    const rows = [
+      { visitorId: id(1), source: 'direct', maxStep: 0, triedDemo: true },
+      { visitorId: id(1), source: 'direct', maxStep: 2, triedDemo: false },
+      { visitorId: id(2), source: 'direct', maxStep: 0, triedDemo: true },
+      { visitorId: id(3), source: 'direct', maxStep: 4 },
+    ]
+    expect(computeDemo(rows)).toEqual({ tried: 2, continued: 1 })
   })
 
   it('calcule le début de chaque période', () => {

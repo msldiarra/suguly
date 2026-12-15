@@ -17,7 +17,7 @@ import {
 import { FORMULAS, describePeriod, formatDateFr, formatFcfa, isFormulaId, todayUtc } from '@/lib/ecran'
 import { getLaunchDate } from '@/lib/ecran-config'
 import { listAdBookingsForAdmin, listVisitsSince } from '@/lib/ecran-db'
-import { PERIODS, PERIOD_LABELS, computeFunnel, computeSources, isPeriod, periodStart, type Period } from '@/lib/funnel'
+import { PERIODS, PERIOD_LABELS, computeDemo, computeFunnel, computeSources, isPeriod, periodStart, type Period } from '@/lib/funnel'
 import { logout, updateContentStatus, updateNote, updateRefunded, updateTest } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -82,6 +82,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
   const paidInPeriod = all.filter((b) => !b.isTest && b.paymentStatus === 'PAID' && b.createdAt >= from).length
   const funnel = computeFunnel(visits, paidInPeriod)
   const sources = computeSources(visits)
+  const demoUse = computeDemo(visits)
   const biggestLoss = funnel.slice(1).reduce((worst, step) => (step.lost > worst.lost ? step : worst), funnel[1])
   const stats = computeStats(all, today)
   const counts = countByView(all, today)
@@ -222,6 +223,11 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
                     {biggestLoss.lost > 1 ? 's' : ''} avant « {biggestLoss.label} ».
                   </p>
                 ) : null}
+                <p className="text-sm">
+                  Champ d’essai de l’accueil : <strong className="font-bold">{demoUse.tried}</strong> l’
+                  {demoUse.tried > 1 ? 'ont' : 'a'} utilisé, dont <strong className="font-bold">{demoUse.continued}</strong>{' '}
+                  {demoUse.continued > 1 ? 'ont' : 'a'} ensuite commencé.
+                </p>
                 <div className="text-sm">
                   <div className="text-[#6B6B6B] mb-1">D’où viennent les visiteurs</div>
                   <ul className="m-0 p-0 list-none flex flex-col gap-0.5">

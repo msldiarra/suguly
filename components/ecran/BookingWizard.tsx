@@ -39,7 +39,7 @@ import {
 import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
 import { drawAd, loadAdFonts, loadPhoto } from '@/lib/render-ad'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
-import { recordStep } from '@/lib/suivi'
+import { recordDemo, recordStep } from '@/lib/suivi'
 import { track } from '@/lib/track'
 import { Logo } from './Logo'
 import { PanelPhoto } from './PanelPhoto'
@@ -129,6 +129,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // Essai libre sur l'accueil : ce que le visiteur tape s'affiche aussitôt sur le panneau.
   const [demo, setDemo] = useState('')
   const demoText = demo.trim()
+  const [demoFocused, setDemoFocused] = useState(false)
+  // Pendant l'essai, le panneau ne défile plus : il montre le message, sans animation.
+  const demoActive = Boolean(demoText) || demoFocused
   const [exampleUrl, setExampleUrl] = useState<string | null>('/votre-pub-ici.png')
   const topRef = useRef<HTMLDivElement>(null)
 
@@ -338,11 +341,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
   // Exemples qui défilent sur l'écran de présentation.
   useEffect(() => {
-    if (step !== 0 || demoText) return
+    if (step !== 0 || demoActive) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 4500)
     return () => window.clearInterval(timer)
-  }, [step, demoText])
+  }, [step, demoActive])
 
   // Bouton de l'accueil : reprend le message d'essai s'il y en a un.
   function startFromHome() {
@@ -514,6 +517,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
                 <PanelPhoto
                   messageUrl={exampleUrl}
+                  instant={demoActive}
                   caption={
                     demoText
                       ? 'Illustration · Votre message sur l’écran'
@@ -535,9 +539,14 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   maxLength={MAX_TEXT_LENGTH}
                   value={demo}
                   onChange={(e) => {
-                    if (!demo && e.target.value) track('demo_typed')
+                    if (!demo && e.target.value) {
+                      track('demo_typed')
+                      recordDemo()
+                    }
                     setDemo(e.target.value)
                   }}
+                  onFocus={() => setDemoFocused(true)}
+                  onBlur={() => setDemoFocused(false)}
                   placeholder="Ex. : Joyeux anniversaire Awa !"
                   enterKeyHint="go"
                   onKeyDown={(e) => {

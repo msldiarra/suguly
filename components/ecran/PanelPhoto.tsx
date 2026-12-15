@@ -16,9 +16,11 @@ const PANEL_TRANSFORM =
 interface Props {
   messageUrl: string | null
   caption: string
+  /** Change d'image sans défilement : utilisé pendant que le visiteur tape son message. */
+  instant?: boolean
 }
 
-export function PanelPhoto({ messageUrl, caption }: Props) {
+export function PanelPhoto({ messageUrl, caption, instant = false }: Props) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState<number | null>(null)
   // L'image affichée et celle qu'elle remplace : la nouvelle monte du bas et pousse l'ancienne,
@@ -29,8 +31,10 @@ export function PanelPhoto({ messageUrl, caption }: Props) {
   })
 
   useEffect(() => {
-    setSlides((state) => (state.current === messageUrl ? state : { current: messageUrl, previous: state.current }))
-  }, [messageUrl])
+    setSlides((state) =>
+      state.current === messageUrl ? state : { current: messageUrl, previous: instant ? null : state.current }
+    )
+  }, [messageUrl, instant])
 
   useEffect(() => {
     const frame = frameRef.current

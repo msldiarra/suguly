@@ -53,14 +53,19 @@ function source(): string {
 }
 
 /** Note que le visiteur a atteint une étape : 0 = visite, 1 à 4 = formulaire, 5 = clic sur « Payer ». */
-export function recordStep(step: number): void {
+export function recordStep(step: number, demo = false): void {
   if (typeof window === 'undefined') return
   try {
-    const body = JSON.stringify({ visitorId: visitorId(), step, source: source() })
+    const body = JSON.stringify({ visitorId: visitorId(), step, source: source(), ...(demo ? { demo: true } : {}) })
     void fetch('/api/suivi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(
       () => undefined
     )
   } catch {
     // Le suivi ne doit jamais gêner la réservation.
   }
+}
+
+/** Note que le visiteur a utilisé le champ d'essai de l'accueil. */
+export function recordDemo(): void {
+  recordStep(0, true)
 }

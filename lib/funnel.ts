@@ -35,20 +35,23 @@ export interface VisitPayload {
   visitorId: string
   step: number
   source: string
+  /** Vrai quand le visiteur a tapé dans le champ d'essai de l'accueil. */
+  demo: boolean
 }
 
 export function parseVisitPayload(body: unknown): VisitPayload | null {
   if (!body || typeof body !== 'object') return null
-  const { visitorId, step, source } = body as Record<string, unknown>
+  const { visitorId, step, source, demo } = body as Record<string, unknown>
   if (typeof visitorId !== 'string' || !/^[a-z0-9-]{16,40}$/.test(visitorId)) return null
   if (typeof step !== 'number' || !Number.isInteger(step) || step < 0 || step > MAX_STEP) return null
-  return { visitorId, step, source: cleanSource(source) }
+  return { visitorId, step, source: cleanSource(source), demo: demo === true }
 }
 
 export interface VisitRow {
   visitorId: string
   source: string
   maxStep: number
+  triedDemo?: boolean
 }
 
 export interface FunnelStep {
@@ -66,7 +69,10 @@ function bestByVisitor(rows: VisitRow[]): Map<string, VisitRow> {
   for (const row of rows) {
     const known = best.get(row.visitorId)
     if (!known) best.set(row.visitorId, { ...row })
-    else if (row.maxStep > known.maxStep) known.maxStep = row.maxStep
+    else {
+      if (row.maxStep > known.maxStep) known.maxStep = row.maxStep
+      if (row.triedDemo) known.triedDemo = true
+    }
   }
   return best
 }
@@ -82,6 +88,12 @@ export function computeFunnel(rows: VisitRow[], paid: number): FunnelStep[] {
     share: total > 0 ? Math.round((count / total) * 100) : null,
     lost: index === 0 ? 0 : Math.max(0, counts[index - 1] - count),
   }))
+}
+
+/** Usage du champ d'essai de l'accueil : combien l'ont utilisé, et combien ont ensuite commencé. */
+export function computeDemo(rows: VisitRow[]): { tried: number; continued: number } {
+  const tried = Array.from(bestByVisitor(rows).values()).filter((visitor) => visitor.triedDemo)
+  return { tried: tried.length, continued: tried.filter((visitor) => visitor.maxStep >= 1).length }
 }
 
 export interface SourceLine {
