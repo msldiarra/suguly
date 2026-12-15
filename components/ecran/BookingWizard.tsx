@@ -132,6 +132,27 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [demoFocused, setDemoFocused] = useState(false)
   // Pendant l'essai, le panneau ne défile plus : il montre le message, sans animation.
   const demoActive = Boolean(demoText) || demoFocused
+  const demoPanelRef = useRef<HTMLDivElement>(null)
+
+  // Sur téléphone, le clavier cache la moitié de l'écran : on remonte le panneau en haut
+  // pour que le visiteur voie son message s'afficher pendant qu'il tape.
+  const alignDemoPanel = useCallback((smooth: boolean) => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) return
+    demoPanelRef.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+  }, [])
+
+  useEffect(() => {
+    if (!demoFocused) return
+    // Le clavier met un instant à s'ouvrir, puis réduit la zone visible : on recale à chaque fois.
+    const timer = window.setTimeout(() => alignDemoPanel(true), 300)
+    const viewport = window.visualViewport
+    const onResize = () => alignDemoPanel(false)
+    viewport?.addEventListener('resize', onResize)
+    return () => {
+      window.clearTimeout(timer)
+      viewport?.removeEventListener('resize', onResize)
+    }
+  }, [demoFocused, alignDemoPanel])
   const [exampleUrl, setExampleUrl] = useState<string | null>('/votre-pub-ici.png')
   const topRef = useRef<HTMLDivElement>(null)
 
@@ -514,7 +535,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 <figcaption className="text-sm text-[#D9D9DE]">L’écran : {screen.name}</figcaption>
               </figure>
             ) : (
-              <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+              <div ref={demoPanelRef} className="scroll-mt-2 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
                 <PanelPhoto
                   messageUrl={exampleUrl}
                   instant={demoActive}
