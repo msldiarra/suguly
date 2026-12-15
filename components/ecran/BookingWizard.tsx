@@ -75,6 +75,7 @@ const CHOICE = 'w-full text-left border-2 border-[#101014] rounded-xl p-4 flex i
 const SCREEN_RATIO = SCREEN_WIDTH / SCREEN_HEIGHT
 const SCREEN_SIZE = `${SCREEN_WIDTH} × ${SCREEN_HEIGHT} px`
 const SCREEN_SIZE_2X = `${SCREEN_WIDTH * 2} × ${SCREEN_HEIGHT * 2} px`
+const STEP_EVENTS = ['step_1_message', 'step_2_date', 'step_3_whatsapp', 'step_4_paiement']
 const DRAFT_KEY = 'suguly:brouillon'
 // Ce qui défile sur le panneau de l'accueil : un visuel prêt à diffuser, puis un message écrit.
 type Example = { image: string } | { text: string; style: MessageStyleId }
@@ -154,6 +155,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
       window.history.pushState({ step: next }, '', next === 0 ? window.location.pathname : `#etape-${next}`)
     }
     track('booking_step', { step: next })
+    // Un événement par étape, pour construire un entonnoir dans Analytics sans réglage.
+    if (next >= 1) track(STEP_EVENTS[next - 1])
     requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: 'start' }))
   }, [])
 
