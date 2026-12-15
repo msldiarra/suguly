@@ -126,6 +126,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [example, setExample] = useState(0)
+  // Essai libre sur l'accueil : ce que le visiteur tape s'affiche aussitôt sur le panneau.
+  const [demo, setDemo] = useState('')
+  const demoText = demo.trim()
   const [exampleUrl, setExampleUrl] = useState<string | null>('/votre-pub-ici.png')
   const topRef = useRef<HTMLDivElement>(null)
 
@@ -304,6 +307,19 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // L'exemple de la présentation est dessiné avec les mêmes modèles que les vrais messages.
   useEffect(() => {
     if (step !== 0) return
+    if (demoText) {
+      let staleDemo = false
+      const timer = window.setTimeout(async () => {
+        await loadMessageFonts()
+        if (staleDemo) return
+        const canvas = drawMessage(demoText, 'festif')
+        setExampleUrl(canvas ? canvas.toDataURL('image/png') : null)
+      }, 150)
+      return () => {
+        staleDemo = true
+        window.clearTimeout(timer)
+      }
+    }
     const shown = EXAMPLES[example]
     if ('image' in shown) {
       setExampleUrl(shown.image)
@@ -318,15 +334,27 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     return () => {
       stale = true
     }
-  }, [step, example])
+  }, [step, example, demoText])
 
   // Exemples qui défilent sur l'écran de présentation.
   useEffect(() => {
-    if (step !== 0) return
+    if (step !== 0 || demoText) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 4500)
     return () => window.clearInterval(timer)
-  }, [step])
+  }, [step, demoText])
+
+  // Bouton de l'accueil : reprend le message d'essai s'il y en a un.
+  function startFromHome() {
+    track('start_booking', demoText ? { entry: 'essai' } : {})
+    if (demoText) {
+      setKind('PERSO')
+      setMode('TEXT')
+      setText(demo)
+      setStyleId('festif')
+    }
+    goTo(1)
+  }
 
   function acceptFile(picked: File | null) {
     if (!picked) return
@@ -467,7 +495,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                 <br />
                 Sur écran géant.
               </h1>
-              <p className="m-0 text-base lg:text-xl leading-[1.4] text-[#D9D9DE]">
+              <p className="m-0 hidden lg:block text-xl leading-[1.4] text-[#D9D9DE]">
                 Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.
               </p>
             </div>
@@ -484,11 +512,41 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               </figure>
             ) : (
               <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
-                <PanelPhoto messageUrl={exampleUrl} caption={`Illustration, exemples de messages · Écran : ${screen.name}`} />
+                <PanelPhoto
+                  messageUrl={exampleUrl}
+                  caption={
+                    demoText
+                      ? 'Illustration · Votre message sur l’écran'
+                      : `Illustration · Écran : ${screen.name}`
+                  }
+                />
               </div>
             )}
 
             <div className="flex flex-col gap-3 lg:gap-5 lg:col-start-1 lg:row-start-2 lg:self-start">
+            {screen.photoUrl ? null : (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="essai" className="text-[15px] font-bold text-[#FFD500]">
+                  Essayez : écrivez votre message
+                </label>
+                <input
+                  id="essai"
+                  type="text"
+                  maxLength={MAX_TEXT_LENGTH}
+                  value={demo}
+                  onChange={(e) => {
+                    if (!demo && e.target.value) track('demo_typed')
+                    setDemo(e.target.value)
+                  }}
+                  placeholder="Ex. : Joyeux anniversaire Awa !"
+                  enterKeyHint="go"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') startFromHome()
+                  }}
+                  className="w-full min-h-[52px] px-3.5 text-lg bg-white text-[#101014] border-2 border-[#FFD500] rounded-[10px]"
+                />
+              </div>
+            )}
             <div className="flex items-end justify-between lg:justify-start gap-3 lg:gap-8">
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-[#D9D9DE]">À partir de</span>
@@ -507,13 +565,13 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               type="button"
               className="w-full lg:w-auto lg:self-start lg:px-12 min-h-[58px] rounded-xl bg-[#FFD500] text-[#101014] text-[22px] uppercase flex items-center justify-center"
               style={ANTON}
-              onClick={() => {
-                track('start_booking')
-                goTo(1)
-              }}
+              onClick={startFromHome}
             >
-              Créer mon message
+              {demoText ? 'Continuer avec ce message' : 'Créer mon message'}
             </button>
+            <p className="m-0 text-sm text-[#D9D9DE] text-center lg:text-left">
+              Essai libre : vous ne payez qu’à la dernière étape.
+            </p>
             </div>
            </div>
           </header>
