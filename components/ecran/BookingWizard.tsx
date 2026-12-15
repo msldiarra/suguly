@@ -85,6 +85,9 @@ const EXAMPLES: Example[] = [
   { text: 'Joyeux anniversaire Awa !', style: 'festif' },
   { image: '/exemple-publicite.jpg' },
 ]
+// Côté commerçant, le panneau de l'accueil ne montre que des publicités.
+const EXAMPLES_PRO: Example[] = [{ image: '/exemple-publicite.jpg' }, { image: '/votre-pub-ici.png' }]
+type Audience = 'perso' | 'pro'
 const STEP_TITLES = ['', 'Votre message', 'La date', 'Votre numéro', 'Paiement']
 
 function Radio({ on }: { on: boolean }) {
@@ -128,6 +131,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [example, setExample] = useState(0)
   // Essai libre sur l'accueil : ce que le visiteur tape s'affiche aussitôt sur le panneau.
   const [demo, setDemo] = useState('')
+  // L'accueil parle soit aux particuliers, soit aux commerçants ; le visiteur choisit en haut de page.
+  const [audience, setAudience] = useState<Audience>('perso')
+  const examples = audience === 'pro' ? EXAMPLES_PRO : EXAMPLES
   const demoText = demo.trim()
   const [demoFocused, setDemoFocused] = useState(false)
   // Pendant l'essai, le panneau ne défile plus : il montre le message, sans animation.
@@ -334,9 +340,13 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     if (demoText) {
       let staleDemo = false
       const timer = window.setTimeout(async () => {
-        await loadMessageFonts()
+        if (audience === 'pro') await loadAdFonts()
+        else await loadMessageFonts()
         if (staleDemo) return
-        const canvas = drawMessage(demoText, 'festif')
+        const canvas =
+          audience === 'pro'
+            ? drawAd('arrivage', { ...EMPTY_AD_FIELDS, shop: demoText }, null)
+            : drawMessage(demoText, 'festif')
         setExampleUrl(canvas ? canvas.toDataURL('image/png') : null)
       }, 150)
       return () => {
@@ -344,7 +354,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
         window.clearTimeout(timer)
       }
     }
-    const shown = EXAMPLES[example]
+    const shown = examples[example % examples.length]
     if ('image' in shown) {
       setExampleUrl(shown.image)
       return
@@ -358,26 +368,43 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     return () => {
       stale = true
     }
-  }, [step, example, demoText])
+  }, [step, example, demoText, audience, examples])
 
   // Exemples qui défilent sur l'écran de présentation.
   useEffect(() => {
     if (step !== 0 || demoActive) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const timer = window.setInterval(() => setExample((i) => (i + 1) % EXAMPLES.length), 4500)
+    const timer = window.setInterval(() => setExample((i) => i + 1), 4500)
     return () => window.clearInterval(timer)
   }, [step, demoActive])
 
   // Bouton de l'accueil : reprend le message d'essai s'il y en a un.
   function startFromHome() {
-    track('start_booking', demoText ? { entry: 'essai' } : {})
-    if (demoText) {
+    track('start_booking', { ...(demoText ? { entry: 'essai' } : {}), audience })
+    if (audience === 'pro') {
+      setKind('PRO')
+      setMode('TEMPLATE')
+      if (demoText) setAd((fields) => ({ ...fields, shop: demoText.slice(0, AD_SHOP_MAX) }))
+    } else if (demoText) {
       setKind('PERSO')
       setMode('TEXT')
       setText(demo)
       setStyleId('festif')
     }
     goTo(1)
+  }
+
+  // Un lien suguly.com/?pour=commerce ouvre directement le côté commerçant.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('pour') === 'commerce') setAudience('pro')
+  }, [])
+
+  function chooseAudience(next: Audience) {
+    if (next === audience) return
+    setAudience(next)
+    setDemo('')
+    setExample(0)
+    track('audience_switch', { audience: next })
   }
 
   function acceptFile(picked: File | null) {
@@ -513,14 +540,38 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
           <header className="bg-[#101014] text-white">
            <div className="px-5 pt-4 pb-5 flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-7 lg:max-w-[1120px] lg:mx-auto lg:px-8 lg:pt-8 lg:pb-14">
             <div className="flex flex-col gap-3 lg:gap-5 lg:col-start-1 lg:row-start-1 lg:self-end">
-              <Logo size={26} />
+              <div className="flex items-center justify-between gap-3">
+                <Logo size={26} />
+                <div role="group" aria-label="Vous êtes" className="flex p-0.5 rounded-full bg-[#2B2B33]">
+                  {(
+                    [
+                      ['perso', 'Particulier'],
+                      ['pro', 'Commerçant'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={audience === id}
+                      onClick={() => chooseAudience(id)}
+                      className={`min-h-[36px] px-3 text-[14px] font-bold rounded-full ${
+                        audience === id ? 'bg-[#FFD500] text-[#101014]' : 'text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <h1 className="m-0 text-[36px] lg:text-[68px] lg:mt-6 leading-[1.08] lg:leading-[1.02] uppercase" style={ANTON}>
-                Votre message.
+                {audience === 'pro' ? 'Votre boutique.' : 'Votre message.'}
                 <br />
                 Sur écran géant.
               </h1>
               <p className="m-0 hidden lg:block text-xl leading-[1.4] text-[#D9D9DE]">
-                Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.
+                {audience === 'pro'
+                  ? 'Annoncez vos promotions et vos arrivages sur un vrai écran géant, sans graphiste.'
+                  : 'Affichez-vous sur un vrai écran géant, en pleine rue à Bamako.'}
               </p>
             </div>
 
@@ -541,7 +592,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   instant={demoActive}
                   caption={
                     demoText
-                      ? 'Illustration · Votre message sur l’écran'
+                      ? audience === 'pro'
+                        ? 'Illustration · Votre publicité sur l’écran'
+                        : 'Illustration · Votre message sur l’écran'
                       : `Illustration · Écran : ${screen.name}`
                   }
                 />
@@ -552,12 +605,12 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
             {screen.photoUrl ? null : (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="essai" className="text-[15px] font-bold text-[#FFD500]">
-                  Essayez : écrivez votre message
+                  {audience === 'pro' ? 'Essayez : écrivez le nom de votre boutique' : 'Essayez : écrivez votre message'}
                 </label>
                 <input
                   id="essai"
                   type="text"
-                  maxLength={MAX_TEXT_LENGTH}
+                  maxLength={audience === 'pro' ? AD_SHOP_MAX : MAX_TEXT_LENGTH}
                   value={demo}
                   onChange={(e) => {
                     if (!demo && e.target.value) {
@@ -568,7 +621,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   }}
                   onFocus={() => setDemoFocused(true)}
                   onBlur={() => setDemoFocused(false)}
-                  placeholder="Ex. : Joyeux anniversaire Awa !"
+                  placeholder={audience === 'pro' ? 'Ex. : Boutique Awa' : 'Ex. : Joyeux anniversaire Awa !'}
                   enterKeyHint="go"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') startFromHome()
@@ -581,11 +634,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-[#D9D9DE]">À partir de</span>
                 <span className="text-[38px] leading-none text-[#FFD500]" style={ANTON}>
-                  5 000 F
+                  {formatFcfa(audience === 'pro' ? FORMULAS.PRO_JOUR.price : FORMULAS.PERSO.price)}
                 </span>
               </div>
               <span className="text-sm text-[#D9D9DE] text-right">
-                Sans compte
+                {audience === 'pro' ? 'la journée, sans graphiste' : 'Sans compte'}
                 <br />
                 Paiement Orange Money
               </span>
@@ -597,7 +650,13 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               style={ANTON}
               onClick={startFromHome}
             >
-              {demoText ? 'Continuer avec ce message' : 'Créer mon message'}
+              {audience === 'pro'
+                ? demoText
+                  ? 'Continuer ma publicité'
+                  : 'Créer ma publicité'
+                : demoText
+                  ? 'Continuer avec ce message'
+                  : 'Créer mon message'}
             </button>
             <p className="m-0 text-sm text-[#D9D9DE] text-center lg:text-left">
               Essai libre : vous ne payez qu’à la dernière étape.
