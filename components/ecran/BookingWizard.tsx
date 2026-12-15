@@ -39,6 +39,7 @@ import {
 import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
 import { drawAd, loadAdFonts, loadPhoto } from '@/lib/render-ad'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
+import { recordStep } from '@/lib/suivi'
 import { track } from '@/lib/track'
 import { Logo } from './Logo'
 import { PanelPhoto } from './PanelPhoto'
@@ -156,8 +157,19 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     }
     track('booking_step', { step: next })
     // Un événement par étape, pour construire un entonnoir dans Analytics sans réglage.
-    if (next >= 1) track(STEP_EVENTS[next - 1])
+    if (next >= 1) {
+      track(STEP_EVENTS[next - 1])
+      recordStep(next)
+    }
     requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: 'start' }))
+  }, [])
+
+  // Compte la visite après trois secondes de présence : les robots de prévisualisation sont déjà repartis.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') recordStep(0)
+    }, 3000)
+    return () => window.clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -417,6 +429,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     setSubmitting(true)
     setError(null)
     track('begin_checkout', { formula, value: current.price, currency: 'XOF', content: mode })
+    recordStep(5)
     try {
       const res = await fetch('/api/reservations', { method: 'POST', body })
       const data = await res.json().catch(() => ({}))

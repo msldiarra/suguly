@@ -14,8 +14,10 @@ import {
   viewOf,
   type AdminView,
 } from '@/lib/admin-view'
-import { FORMULAS, describePeriod, formatFcfa, isFormulaId, todayUtc } from '@/lib/ecran'
-import { listAdBookingsForAdmin } from '@/lib/ecran-db'
+import { FORMULAS, describePeriod, formatDateFr, formatFcfa, isFormulaId, todayUtc } from '@/lib/ecran'
+import { getLaunchDate } from '@/lib/ecran-config'
+import { listAdBookingsForAdmin, listVisitsSince } from '@/lib/ecran-db'
+import { PERIODS, PERIOD_LABELS, computeFunnel, computeSources, isPeriod, periodStart, type Period } from '@/lib/funnel'
 import { logout, updateContentStatus, updateNote, updateRefunded, updateTest } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -65,11 +67,18 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
   )
 }
 
-export default async function AdminPage({ searchParams }: { searchParams?: { vue?: string } }) {
+export default async function AdminPage({ searchParams }: { searchParams?: { vue?: string; periode?: string } }) {
   if (!isAdmin()) redirect('/admin/connexion')
 
   const today = todayUtc()
-  const all = await listAdBookingsForAdmin()
+  const period: Period = isPeriod(searchParams?.periode) ? searchParams.periode : 'lancement'
+  const launch = getLaunchDate()
+  const from = periodStart(period, new Date(), launch)
+  const [all, visits] = await Promise.all([listAdBookingsForAdmin(), listVisitsSince(from)])
+  const paidInPeriod = all.filter((b) => !b.isTest && b.paymentStatus === 'PAID' && b.createdAt >= from).length
+  const funnel = computeFunnel(visits, paidInPeriod)
+  const sources = computeSources(visits)
+  const biggestLoss = funnel.slice(1).reduce((worst, step) => (step.lost > worst.lost ? step : worst), funnel[1])
   const stats = computeStats(all, today)
   const counts = countByView(all, today)
   // Par défaut : ce qui demande une action, sinon la file de diffusion.
@@ -113,11 +122,85 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
         {stats.ads} publicité{stats.ads > 1 ? 's' : ''}. Les réservations de test sont exclues de ces chiffres.
       </p>
 
+      <section className="bg-white border border-[#D1D1D1] rounded-xl p-4 mb-6 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">Parcours des visiteurs</h2>
+          <nav aria-label="Période" className="flex flex-wrap gap-1.5">
+            {PERIODS.map((id) => (
+              <a
+                key={id}
+                href={`/admin?periode=${id}&vue=${view}`}
+                aria-current={period === id ? 'true' : undefined}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-full border border-[#1F1F1F] ${
+                  period === id ? 'bg-[#1F1F1F] text-white' : 'bg-white'
+                }`}
+              >
+                {PERIOD_LABELS[id]}
+              </a>
+            ))}
+          </nav>
+        </div>
+        <p className="text-sm text-[#6B6B6B]">
+          {period === 'lancement'
+            ? `Depuis le ${formatDateFr(launch)} à ${String(launch.getUTCHours()).padStart(2, '0')} h ${String(launch.getUTCMinutes()).padStart(2, '0')}.`
+            : `Depuis le ${formatDateFr(from)}.`}{' '}
+          Chaque personne est comptée une fois, à l’étape la plus avancée qu’elle a atteinte. Vos visites en tant
+          qu’administrateur et les robots connus sont exclus.
+        </p>
+
+        {funnel[0].count === 0 ? (
+          <p className="text-sm">Aucune visite enregistrée sur cette période.</p>
+        ) : (
+          <>
+            <ol className="m-0 p-0 list-none flex flex-col gap-1.5">
+              {funnel.map((step, index) => (
+                <li key={step.label} className="text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className={index === 0 || index === funnel.length - 1 ? 'font-bold' : ''}>{step.label}</span>
+                    <span className="whitespace-nowrap">
+                      <strong className="font-bold">{step.count}</strong>
+                      {step.share !== null && index > 0 ? <span className="text-[#6B6B6B]"> · {step.share} %</span> : null}
+                      {step.lost > 0 ? <span className="text-[#8A4B00]"> · −{step.lost}</span> : null}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#EDECE6] overflow-hidden" aria-hidden="true">
+                    <div
+                      className={`h-full rounded-full ${index === funnel.length - 1 ? 'bg-[#1B7A3A]' : 'bg-[#1F1F1F]'}`}
+                      style={{ width: `${Math.max(step.share ?? 0, step.count > 0 ? 2 : 0)}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {biggestLoss.lost > 0 ? (
+              <p className="text-sm">
+                Plus grosse perte : <strong className="font-bold">{biggestLoss.lost}</strong> personne
+                {biggestLoss.lost > 1 ? 's' : ''} avant « {biggestLoss.label} ».
+              </p>
+            ) : null}
+            <div className="text-sm">
+              <div className="text-[#6B6B6B] mb-1">D’où viennent les visiteurs</div>
+              <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
+                {sources.slice(0, 6).map((line) => (
+                  <li key={line.source} className="flex justify-between gap-3">
+                    <span>{line.source === 'ecran' ? 'QR code de l’écran' : line.source === 'direct' ? 'Lien direct (WhatsApp, saisie)' : line.source}</span>
+                    <span className="whitespace-nowrap">
+                      <strong className="font-bold">{line.visitors}</strong>
+                      <span className="text-[#6B6B6B]"> · {line.started} ont commencé</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+      </section>
+
       <nav aria-label="Vues" className="flex flex-wrap gap-2 mb-2">
         {ADMIN_VIEWS.map((id) => (
           <a
             key={id}
-            href={`/admin?vue=${id}`}
+            href={`/admin?vue=${id}&periode=${period}`}
             aria-current={view === id ? 'page' : undefined}
             className={`px-3 py-2 text-sm font-medium rounded-full border border-[#1F1F1F] ${
               view === id ? 'bg-[#1F1F1F] text-white' : 'bg-white'

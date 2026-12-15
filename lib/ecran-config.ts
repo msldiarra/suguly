@@ -17,3 +17,11 @@ export function getScreenInfo() {
 export function getSupportWhatsapp(): string {
   return (process.env.SUPPORT_WHATSAPP || '22361115295').replace(/\D/g, '')
 }
+
+/** Date d'allumage de l'écran : point de départ des chiffres de l'admin. */
+export function getLaunchDate(): Date {
+  const configured = process.env.ECRAN_LANCEMENT ? new Date(process.env.ECRAN_LANCEMENT) : null
+  if (configured && !Number.isNaN(configured.getTime())) return configured
+  // 14 décembre 2026 à 18 h 30, heure de Bamako (UTC).
+  return new Date(Date.UTC(2026, 11, 14, 18, 30))
+}

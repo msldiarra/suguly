@@ -148,3 +148,19 @@ model AdBooking {
   @@index([omNotifToken])
   @@index([paymentStatus, startDate])
 }
+
+// Parcours des visiteurs sur le site : une ligne par visiteur et par jour.
+// L'identifiant est tiré au hasard dans le navigateur ; aucune adresse IP n'est conservée.
+model Visit {
+  id        Int      @id @default(autoincrement())
+  visitorId String
+  day       String
+  source    String   @default("direct")
+  device    String   @default("mobile")
+  maxStep   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([visitorId, day])
+  @@index([createdAt])
+}

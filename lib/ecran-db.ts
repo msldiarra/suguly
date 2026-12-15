@@ -236,3 +236,29 @@ export async function setAdBookingTest(reference: string, isTest: boolean) {
 export async function setAdBookingNote(reference: string, note: string) {
   await prisma.adBooking.update({ where: { reference }, data: { adminNote: note.trim() || null } })
 }
+
+/** Enregistre l'étape atteinte par un visiteur, sans jamais faire reculer l'étape déjà notée ce jour-là. */
+export async function recordVisit(
+  payload: { visitorId: string; step: number; source: string },
+  device: string,
+  now: Date = new Date()
+): Promise<void> {
+  const day = now.toISOString().slice(0, 10)
+  await prisma.visit.upsert({
+    where: { visitorId_day: { visitorId: payload.visitorId, day } },
+    create: { visitorId: payload.visitorId, day, source: payload.source, device, maxStep: payload.step },
+    update: {},
+  })
+  await prisma.visit.updateMany({
+    where: { visitorId: payload.visitorId, day, maxStep: { lt: payload.step } },
+    data: { maxStep: payload.step },
+  })
+}
+
+export async function listVisitsSince(from: Date) {
+  return prisma.visit.findMany({
+    where: { createdAt: { gte: from } },
+    select: { visitorId: true, source: true, maxStep: true },
+    take: 20000,
+  })
+}
