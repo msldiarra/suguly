@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ALLOWED_IMAGE_TYPES,
   CALENDAR_START_DAYS,
+  MAX_DAYS_AHEAD,
   FORMULAS,
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
@@ -131,6 +132,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const [example, setExample] = useState(0)
   // Essai libre sur l'accueil : ce que le visiteur tape s'affiche aussitôt sur le panneau.
   const [demo, setDemo] = useState('')
+  const [shownDays, setShownDays] = useState(CALENDAR_START_DAYS)
   // L'accueil parle soit aux particuliers, soit aux commerçants ; le visiteur choisit en haut de page.
   const [audience, setAudience] = useState<Audience>('perso')
   const examples = audience === 'pro' ? EXAMPLES_PRO : EXAMPLES
@@ -171,7 +173,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
   const period = startDate ? describePeriod(formula, startDate) : ''
   const waLink = `https://wa.me/${supportWhatsapp}`
-  const range = calendarRange(todayDate, formula, dayOffset)
+  // Jours réservables affichés : trois semaines au départ, étendues à la demande ou par une date déjà choisie.
+  const selectableDays = Math.min(MAX_DAYS_AHEAD, Math.max(shownDays, dayOffset ?? 0))
+  const range = calendarRange(todayDate, formula, dayOffset, selectableDays)
   const saturdayOffset = nextSaturdayOffset(todayDate)
   const firstShown = addDays(todayDate, 1)
   const lastShown = addDays(todayDate, range.end)
@@ -1314,7 +1318,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                       const d = addDays(todayDate, offset)
                       const on = offset === dayOffset
                       const inRange = dayOffset !== null && offset > dayOffset && offset < dayOffset + current.days
-                      const selectable = offset >= 1 && offset <= CALENDAR_START_DAYS
+                      const selectable = offset >= 1 && offset <= selectableDays
                       const firstOfMonth = d.getUTCDate() === 1
                       return (
                         <button
@@ -1343,6 +1347,22 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                       )
                     })}
                   </div>
+                  {selectableDays < MAX_DAYS_AHEAD ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShownDays(Math.min(MAX_DAYS_AHEAD, selectableDays + 21))
+                        track('calendar_more')
+                      }}
+                      className="min-h-[48px] rounded-full border-2 border-[#101014] bg-white text-[15px] font-bold"
+                    >
+                      Voir les semaines suivantes
+                    </button>
+                  ) : (
+                    <p className="m-0 text-sm text-[#3A3A44] text-center">
+                      Réservation possible jusqu’à {MAX_DAYS_AHEAD} jours à l’avance.
+                    </p>
+                  )}
                 </div>
 
                 <div className="bg-white rounded-2xl p-4 flex items-center justify-between gap-3">

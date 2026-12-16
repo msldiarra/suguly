@@ -130,9 +130,15 @@ export function mondayIndex(date: Date): number {
  * pour montrer toute la période réservée. Les jours d'indice inférieur à 1 sont
  * affichés mais non réservables.
  */
-export function calendarRange(today: Date, formula: FormulaId, dayOffset: number | null): { start: number; end: number } {
+export function calendarRange(
+  today: Date,
+  formula: FormulaId,
+  dayOffset: number | null,
+  /** Nombre de jours réservables affichés ; le visiteur peut en demander plus, jusqu'à MAX_DAYS_AHEAD. */
+  selectableDays: number = CALENDAR_START_DAYS
+): { start: number; end: number } {
   const start = 1 - mondayIndex(addDays(today, 1))
-  const lastDay = Math.max(CALENDAR_START_DAYS, (dayOffset ?? 1) + FORMULAS[formula].days - 1)
+  const lastDay = Math.max(selectableDays, (dayOffset ?? 1) + FORMULAS[formula].days - 1)
   const end = lastDay + (6 - mondayIndex(addDays(today, lastDay)))
   return { start, end }
 }

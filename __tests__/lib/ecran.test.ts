@@ -109,6 +109,12 @@ describe('calendrier', () => {
     expect(calendarRange(saturday, 'PERSO', null).end).toBeGreaterThanOrEqual(CALENDAR_START_DAYS)
   })
 
+  it('s’étend aux semaines suivantes quand le visiteur le demande', () => {
+    const range = calendarRange(saturday, 'PERSO', null, 42)
+    expect(range.end).toBeGreaterThanOrEqual(42)
+    expect(mondayIndex(addDays(saturday, range.end))).toBe(6)
+  })
+
   it('s’allonge pour montrer les 7 jours d’une semaine réservée', () => {
     const range = calendarRange(saturday, 'PRO_SEMAINE', 21)
     expect(range.end).toBeGreaterThanOrEqual(27)
