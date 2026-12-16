@@ -49,7 +49,7 @@ export default function ConditionsPage() {
             </p>
             <p className="m-0">
               Le message personnel est diffusé pendant le créneau choisi à la réservation : le matin (7 h–12 h),
-              l’après-midi (12 h–18 h) ou le soir (18 h–22 h). La publicité professionnelle est diffusée
+              l’après-midi (12 h–18 h), le soir (18 h–22 h) ou toute la journée (7 h–22 h). La publicité professionnelle est diffusée
               pendant les heures d’allumage de l’écran, un jour ou sept jours consécutifs selon la formule.
             </p>
             <p className="m-0">Nous ne garantissons ni un nombre de personnes touchées, ni un résultat commercial.</p>

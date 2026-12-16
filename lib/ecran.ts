@@ -109,12 +109,19 @@ export function formatDateFr(date: Date): string {
   return `${d}/${m}/${date.getUTCFullYear()}`
 }
 
-/** Créneaux d'un message personnel. Les trois couvrent les heures d'allumage de l'écran, sans se chevaucher. */
+/**
+ * Créneaux d'un message personnel : trois moments de la journée au même prix,
+ * ou la journée entière, plus chère mais sous le tarif d'une publicité.
+ */
 export const SLOTS = {
-  MATIN: { id: 'MATIN', label: 'Le matin', hours: '7 h–12 h' },
-  APRES_MIDI: { id: 'APRES_MIDI', label: 'L’après-midi', hours: '12 h–18 h' },
-  SOIR: { id: 'SOIR', label: 'Le soir', hours: '18 h–22 h' },
+  MATIN: { id: 'MATIN', label: 'Le matin', hours: '7 h–12 h', from: '7 h', to: '12 h', price: 5000 },
+  APRES_MIDI: { id: 'APRES_MIDI', label: 'L’après-midi', hours: '12 h–18 h', from: '12 h', to: '18 h', price: 5000 },
+  SOIR: { id: 'SOIR', label: 'Le soir', hours: '18 h–22 h', from: '18 h', to: '22 h', price: 5000 },
+  JOURNEE: { id: 'JOURNEE', label: 'Toute la journée', hours: '7 h–22 h', from: '7 h', to: '22 h', price: 10000 },
 } as const
+
+/** Heures d'allumage de l'écran, pour les publicités qui passent toute la journée. */
+export const SCREEN_HOURS = { from: '7 h', to: '22 h' }
 
 export type SlotId = keyof typeof SLOTS
 export const SLOT_IDS = Object.keys(SLOTS) as SlotId[]
@@ -127,6 +134,16 @@ export function isSlotId(value: unknown): value is SlotId {
 
 function slotOf(slot: string | null | undefined) {
   return SLOTS[isSlotId(slot) ? slot : DEFAULT_SLOT]
+}
+
+/** Prix d'une réservation : celui du créneau pour un message personnel, celui de la formule sinon. */
+export function priceOf(formula: FormulaId, slot?: string | null): number {
+  return formula === 'PERSO' ? slotOf(slot).price : FORMULAS[formula].price
+}
+
+/** Heures de diffusion de chaque jour réservé. */
+export function broadcastHours(formula: FormulaId, slot?: string | null): { from: string; to: string } {
+  return formula === 'PERSO' ? { from: slotOf(slot).from, to: slotOf(slot).to } : SCREEN_HOURS
 }
 
 export function describePeriod(formula: FormulaId, start: Date, slot?: string | null): string {

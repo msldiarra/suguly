@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientMessageLink, clientMessagesFor, computeStats, countByView, isOnAir, viewOf, type AdminBooking } from '@/lib/admin-view'
+import { broadcastInstruction, broadcastInstructionLink, clientMessageLink, clientMessagesFor, computeStats, countByView, isOnAir, viewOf, type AdminBooking } from '@/lib/admin-view'
 
 const today = new Date(Date.UTC(2026, 11, 15))
 const make = (over: Partial<AdminBooking>): AdminBooking => ({
@@ -55,5 +55,19 @@ describe('tableau de bord', () => {
     const link = clientMessageLink(make({ contentStatus: 'APPROVED' }), 'approved')
     expect(link.startsWith('https://wa.me/22361115295?text=')).toBe(true)
     expect(decodeURIComponent(link)).toContain('SUG-ABC123')
+  })
+
+  it('rédige la consigne de diffusion, jours et heures', () => {
+    const day = new Date(Date.UTC(2027, 0, 19))
+    expect(broadcastInstruction(make({ startDate: day, endDate: day, slot: 'MATIN' }))).toBe(
+      'SUG-ABC123 · le mardi 19 janvier 2027 · de 7 h à 12 h'
+    )
+    expect(broadcastInstruction(make({ startDate: day, endDate: day }))).toBe('SUG-ABC123 · le mardi 19 janvier 2027 · de 18 h à 22 h')
+    expect(broadcastInstruction(make({ startDate: day, endDate: day, slot: 'JOURNEE' }))).toContain('de 7 h à 22 h')
+    expect(broadcastInstruction(make({ formula: 'PRO_SEMAINE', startDate: day, endDate: new Date(Date.UTC(2027, 0, 25)) }))).toBe(
+      'SUG-ABC123 · du mardi 19 janvier 2027 au lundi 25 janvier 2027 · chaque jour de 7 h à 22 h'
+    )
+    expect(broadcastInstructionLink(make({ startDate: day, endDate: day }), null).startsWith('https://wa.me/?text=')).toBe(true)
+    expect(broadcastInstructionLink(make({ startDate: day, endDate: day }), '22370000000')).toContain('wa.me/22370000000?text=')
   })
 })

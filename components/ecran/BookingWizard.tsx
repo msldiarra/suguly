@@ -9,6 +9,7 @@ import {
   SLOTS,
   SLOT_IDS,
   isSlotId,
+  priceOf,
   type SlotId,
   FORMULAS,
   MAX_IMAGE_BYTES,
@@ -183,6 +184,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
   const todayDate = useMemo(() => parseIsoDate(today) ?? new Date(), [today])
   const formula: FormulaId = kind === 'PERSO' ? 'PERSO' : week ? 'PRO_SEMAINE' : 'PRO_JOUR'
   const current = FORMULAS[formula]
+  const price = priceOf(formula, slot)
   const template = getAdTemplate(templateId)
   const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
   const period = startDate ? describePeriod(formula, startDate, slot) : ''
@@ -532,7 +534,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
 
     setSubmitting(true)
     setError(null)
-    track('begin_checkout', { formula, value: current.price, currency: 'XOF', content: mode })
+    track('begin_checkout', { formula, value: price, currency: 'XOF', content: mode })
     recordStep(5)
     try {
       const res = await fetch('/api/reservations', { method: 'POST', body })
@@ -543,7 +545,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
         setSubmitting(false)
         return
       }
-      track('payment_redirect', { formula, value: current.price, currency: 'XOF' })
+      track('payment_redirect', { formula, value: price, currency: 'XOF' })
       window.location.href = data.paymentUrl
     } catch {
       setError('Connexion impossible. Vérifiez votre réseau et réessayez.')
@@ -1265,7 +1267,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                       Votre message passe plusieurs fois par heure, pendant tout le créneau choisi.
                     </p>
                     <div role="group" aria-label="Moment de la journée" className="grid grid-cols-3 gap-2">
-                      {SLOT_IDS.map((id) => (
+                      {SLOT_IDS.filter((id) => id !== 'JOURNEE').map((id) => (
                         <button
                           key={id}
                           type="button"
@@ -1274,15 +1276,33 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                             setSlot(id)
                             track('select_slot', { slot: id })
                           }}
-                          className={`min-h-[60px] px-1 rounded-[10px] border-2 border-[#101014] flex flex-col items-center justify-center ${
+                          className={`min-h-[72px] px-1 rounded-[10px] border-2 border-[#101014] flex flex-col items-center justify-center gap-0.5 ${
                             slot === id ? 'bg-[#FFD500]' : 'bg-white'
                           }`}
                         >
                           <span className="text-[15px] font-bold leading-tight">{SLOTS[id].label}</span>
                           <span className="text-[13px] leading-tight">{SLOTS[id].hours}</span>
+                          <span className="text-[13px] font-bold leading-tight">{formatFcfa(SLOTS[id].price)}</span>
                         </button>
                       ))}
                     </div>
+                    <button
+                      type="button"
+                      aria-pressed={slot === 'JOURNEE'}
+                      onClick={() => {
+                        setSlot('JOURNEE')
+                        track('select_slot', { slot: 'JOURNEE' })
+                      }}
+                      className={`min-h-[56px] px-3 rounded-[10px] border-2 border-[#101014] flex items-center justify-between gap-3 ${
+                        slot === 'JOURNEE' ? 'bg-[#FFD500]' : 'bg-white'
+                      }`}
+                    >
+                      <span className="flex flex-col items-start">
+                        <span className="text-[15px] font-bold leading-tight">{SLOTS.JOURNEE.label}</span>
+                        <span className="text-[13px] leading-tight">{SLOTS.JOURNEE.hours}</span>
+                      </span>
+                      <span className="text-[15px] font-bold">{formatFcfa(SLOTS.JOURNEE.price)}</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2.5">
@@ -1417,7 +1437,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                     <span className="text-[15px]">{period || 'Choisissez une date'}</span>
                   </div>
                   <span className="text-[30px] whitespace-nowrap" style={ANTON}>
-                    {formatFcfa(current.price)}
+                    {formatFcfa(price)}
                   </span>
                 </div>
               </>
@@ -1544,7 +1564,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                   <div className="flex justify-between items-baseline gap-3 border-t-2 border-[#101014] pt-2.5">
                     <span className="font-bold">À payer</span>
                     <span className="text-3xl" style={ANTON}>
-                      {formatFcfa(current.price)}
+                      {formatFcfa(price)}
                     </span>
                   </div>
                 </div>
@@ -1606,7 +1626,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
             ) : (
               <>
                 <button type="button" className={PRIMARY} style={ANTON} disabled={submitting} onClick={pay}>
-                  {submitting ? 'Connexion à Orange Money…' : `Payer ${formatFcfa(current.price)}`}
+                  {submitting ? 'Connexion à Orange Money…' : `Payer ${formatFcfa(price)}`}
                 </button>
                 <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
                   Votre contenu est vérifié avant diffusion. En payant, vous acceptez nos{' '}
@@ -1641,7 +1661,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                 <div className="flex justify-between items-baseline gap-3 border-t-2 border-[#101014] pt-2.5">
                   <span className="font-bold">Prix</span>
                   <span className="text-3xl" style={ANTON}>
-                    {formatFcfa(current.price)}
+                    {formatFcfa(price)}
                   </span>
                 </div>
               </div>

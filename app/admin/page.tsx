@@ -6,6 +6,8 @@ import {
   CLIENT_MESSAGE_LABELS,
   VIEW_LABELS,
   clientMessageLink,
+  broadcastInstruction,
+  broadcastInstructionLink,
   clientMessagesFor,
   computeStats,
   countByView,
@@ -15,7 +17,7 @@ import {
   type AdminView,
 } from '@/lib/admin-view'
 import { FORMULAS, describePeriod, formatDateFr, formatFcfa, isFormulaId, todayUtc } from '@/lib/ecran'
-import { getLaunchDate } from '@/lib/ecran-config'
+import { getLaunchDate, getOperatorWhatsapp } from '@/lib/ecran-config'
 import { listAdBookingsForAdmin, listVisitsSince } from '@/lib/ecran-db'
 import { PERIODS, PERIOD_LABELS, computeDemo, computeFunnel, computeSources, isPeriod, periodStart, type Period } from '@/lib/funnel'
 import { getInvoiceConfig } from '@/lib/facture'
@@ -73,6 +75,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
 
   const today = todayUtc()
   const invoicesEnabled = getInvoiceConfig() !== null
+  const operatorWhatsapp = getOperatorWhatsapp()
   const period: Period = isPeriod(searchParams?.periode) ? searchParams.periode : 'lancement'
   const launch = getLaunchDate()
   const from = periodStart(period, new Date(), launch)
@@ -358,6 +361,21 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
                       <span className="font-medium">« {b.messageText} »</span>
                     )}
                   </div>
+
+                  {paid && !b.refundedAt && !b.isTest && b.contentStatus !== 'REJECTED' ? (
+                    <div className="bg-[#F4F3EE] rounded-lg p-3 flex flex-col gap-2 text-sm">
+                      <div className="text-[#6B6B6B]">Consigne de diffusion</div>
+                      <div className="font-bold">{broadcastInstruction(b)}</div>
+                      <a
+                        href={broadcastInstructionLink(b, operatorWhatsapp)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${BUTTON} self-start bg-white`}
+                      >
+                        WhatsApp · Envoyer la consigne
+                      </a>
+                    </div>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-2">
                     {paid && !b.refundedAt

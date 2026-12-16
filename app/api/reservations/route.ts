@@ -12,6 +12,7 @@ import {
   todayUtc,
   validateStartDate,
   isSlotId,
+  priceOf,
 } from '@/lib/ecran'
 import { createAdBooking, purgeStaleUnpaidImages, startAdBookingPayment } from '@/lib/ecran-db'
 import { getInvoiceConfig, parseInvoiceDetails } from '@/lib/facture'
@@ -111,6 +112,7 @@ export async function POST(req: Request) {
 
   const period = bookingPeriod(formula, startDate)
   const slotInput = form.get('slot')
+  const slot = formula === 'PERSO' ? (isSlotId(slotInput) ? slotInput : DEFAULT_SLOT) : null
 
   // Facture : pour les publicités seulement, et seulement une fois le régime de TVA fixé.
   const invoice =
@@ -124,14 +126,14 @@ export async function POST(req: Request) {
       formula,
       startDate: period.start,
       endDate: period.end,
-      amount: FORMULAS[formula].price,
+      amount: priceOf(formula, slot),
       whatsapp,
       omPhone,
       contentType: image ? 'IMAGE' : 'TEXT',
       messageText: text || null,
       image,
       invoice,
-      slot: formula === 'PERSO' ? (isSlotId(slotInput) ? slotInput : DEFAULT_SLOT) : null,
+      slot,
     })
 
     try {

@@ -25,3 +25,9 @@ export function getLaunchDate(): Date {
   // 14 décembre 2026 à 18 h 30, heure de Bamako (UTC).
   return new Date(Date.UTC(2026, 11, 14, 18, 30))
 }
+
+/** WhatsApp de la personne qui charge les contenus sur l'écran, en chiffres avec l'indicatif (ex. 22370000000). */
+export function getOperatorWhatsapp(): string | null {
+  const digits = (process.env.ECRAN_OPERATEUR_WHATSAPP ?? '').replace(/\D/g, '')
+  return digits.length >= 8 ? digits : null
+}

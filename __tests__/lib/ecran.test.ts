@@ -7,6 +7,7 @@ import {
   calendarMonths,
   calendarRange,
   describePeriodLong,
+  priceOf,
   formatDateLong,
   mondayIndex,
   nextSaturdayOffset,
@@ -131,6 +132,15 @@ describe('calendrier', () => {
     expect(describePeriod('PERSO', day, 'inconnu')).toBe('Le 19/01/2027, 18 h–22 h')
     expect(describePeriod('PRO_JOUR', day, 'MATIN')).toBe('Le 19/01/2027')
     expect(describePeriodLong('PERSO', day, 'APRES_MIDI')).toBe('mardi 19 janvier 2027, l’après-midi (12 h–18 h)')
+  })
+
+  it('fixe le prix selon le créneau pour un message personnel', () => {
+    expect(priceOf('PERSO')).toBe(5000)
+    expect(priceOf('PERSO', 'MATIN')).toBe(5000)
+    expect(priceOf('PERSO', 'JOURNEE')).toBe(10000)
+    expect(priceOf('PRO_JOUR', 'JOURNEE')).toBe(15000)
+    expect(priceOf('PRO_SEMAINE')).toBe(90000)
+    expect(describePeriod('PERSO', new Date(Date.UTC(2027, 0, 19)), 'JOURNEE')).toBe('Le 19/01/2027, 7 h–22 h')
   })
 
   it('écrit la date choisie en toutes lettres', () => {

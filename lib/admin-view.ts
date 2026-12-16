@@ -1,7 +1,7 @@
 // Tri et résumé des réservations pour le tableau de bord.
 // Module pur : aucune dépendance à la base, pour pouvoir être testé seul.
 
-import { describePeriod, formatFcfa, isFormulaId } from './ecran'
+import { bookingPeriod, broadcastHours, describePeriod, formatDateLong, formatFcfa, isFormulaId } from './ecran'
 
 export interface AdminBooking {
   reference: string
@@ -129,4 +129,23 @@ export function clientMessageText(booking: AdminBooking, kind: ClientMessage): s
 
 export function clientMessageLink(booking: AdminBooking, kind: ClientMessage): string {
   return `https://wa.me/223${booking.whatsapp}?text=${encodeURIComponent(clientMessageText(booking, kind))}`
+}
+
+/**
+ * Consigne pour la personne qui charge l'écran : la référence, les jours et les heures, sans ambiguïté.
+ * Exemple : « SUG-AB12CD · le mardi 19 janvier 2027 · de 7 h à 12 h ».
+ */
+export function broadcastInstruction(booking: AdminBooking): string {
+  if (!isFormulaId(booking.formula)) return booking.reference
+  const { start, end } = bookingPeriod(booking.formula, booking.startDate)
+  const hours = broadcastHours(booking.formula, booking.slot)
+  const sameDay = start.getTime() === end.getTime()
+  const days = sameDay ? `le ${formatDateLong(start)}` : `du ${formatDateLong(start)} au ${formatDateLong(end)}`
+  return `${booking.reference} · ${days} · ${sameDay ? '' : 'chaque jour '}de ${hours.from} à ${hours.to}`
+}
+
+/** Lien WhatsApp avec la consigne déjà écrite ; sans numéro configuré, WhatsApp demande le destinataire. */
+export function broadcastInstructionLink(booking: AdminBooking, operatorWhatsapp: string | null): string {
+  const text = encodeURIComponent(`Suguly, à diffuser : ${broadcastInstruction(booking)}. L’image suit.`)
+  return operatorWhatsapp ? `https://wa.me/${operatorWhatsapp}?text=${text}` : `https://wa.me/?text=${text}`
 }
