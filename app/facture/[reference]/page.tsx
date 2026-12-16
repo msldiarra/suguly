@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 }
 
 const FORMULA_LABELS: Record<string, string> = {
-  PERSO: 'Message personnel, une soirée',
+  PERSO: 'Message personnel',
   PRO_JOUR: 'Publicité, une journée',
   PRO_SEMAINE: 'Publicité, sept jours',
 }

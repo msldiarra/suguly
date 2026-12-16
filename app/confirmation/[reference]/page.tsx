@@ -45,7 +45,7 @@ export default async function ConfirmationPage({ params }: { params: { reference
   const screen = getScreenInfo()
   const waLink = `https://wa.me/${getSupportWhatsapp()}`
   const formulaTitle = FORMULAS[booking.formula].shortTitle
-  const periodText = describePeriod(booking.formula, booking.startDate)
+  const periodText = describePeriod(booking.formula, booking.startDate, booking.slot)
   const waMessage = `Bonjour, voici ma réservation Suguly.\nRéférence : ${booking.reference}\n${formulaTitle}\nDiffusion : ${periodText}`
   const waReferenceLink = `${waLink}?text=${encodeURIComponent(waMessage)}`
   const paid = booking.paymentStatus === 'PAID'
@@ -98,7 +98,7 @@ export default async function ConfirmationPage({ params }: { params: { reference
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-[#3A3A44]">Diffusion</span>
-                <span className="font-bold text-right">{describePeriod(booking.formula, booking.startDate)}</span>
+                <span className="font-bold text-right">{describePeriod(booking.formula, booking.startDate, booking.slot)}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span className="text-[#3A3A44]">{paid ? 'Montant payé' : 'Montant'}</span>

@@ -15,13 +15,14 @@ export interface PaidBookingSummary {
   contentType: string
   messageText: string | null
   omTransactionId: string | null
+  slot?: string | null
 }
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
 
 export function buildPaidBookingMessage(b: PaidBookingSummary): { subject: string; text: string } {
   const formula = isFormulaId(b.formula) ? FORMULAS[b.formula].shortTitle : b.formula
-  const period = isFormulaId(b.formula) ? describePeriod(b.formula, b.startDate) : b.startDate.toISOString().slice(0, 10)
+  const period = isFormulaId(b.formula) ? describePeriod(b.formula, b.startDate, b.slot) : b.startDate.toISOString().slice(0, 10)
   const content = b.contentType === 'IMAGE' ? 'Image à vérifier dans l’administration' : `Texte : « ${b.messageText ?? ''} »`
 
   const lines = [

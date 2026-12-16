@@ -141,6 +141,7 @@ model AdBooking {
   omNotifToken    String?
   refundedAt      DateTime?
   paidAt          DateTime?
+  slot            String?
   invoiceCompany  String?
   invoiceNif      String?
   invoiceNumber   Int?     @unique

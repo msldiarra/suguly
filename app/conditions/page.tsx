@@ -48,7 +48,8 @@ export default function ConditionsPage() {
               régulièrement, en alternance avec ceux d’autres annonceurs, pendant toute la période réservée.
             </p>
             <p className="m-0">
-              Le message personnel est diffusé une soirée, de 18 h à 22 h. La publicité professionnelle est diffusée
+              Le message personnel est diffusé pendant le créneau choisi à la réservation : le matin (7 h–12 h),
+              l’après-midi (12 h–18 h) ou le soir (18 h–22 h). La publicité professionnelle est diffusée
               pendant les heures d’allumage de l’écran, un jour ou sept jours consécutifs selon la formule.
             </p>
             <p className="m-0">Nous ne garantissons ni un nombre de personnes touchées, ni un résultat commercial.</p>

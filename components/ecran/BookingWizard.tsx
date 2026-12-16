@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ALLOWED_IMAGE_TYPES,
   CALENDAR_START_DAYS,
+  DEFAULT_SLOT,
   MAX_DAYS_AHEAD,
+  SLOTS,
+  SLOT_IDS,
+  isSlotId,
+  type SlotId,
   FORMULAS,
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
@@ -128,6 +133,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
   const [adPhoto, setAdPhoto] = useState<File | null>(null)
   const [adPhotoImage, setAdPhotoImage] = useState<HTMLImageElement | null>(null)
   const [week, setWeek] = useState(false)
+  const [slot, setSlot] = useState<SlotId>(DEFAULT_SLOT)
   const [dayOffset, setDayOffset] = useState<number | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
   const [website, setWebsite] = useState('')
@@ -179,7 +185,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
   const current = FORMULAS[formula]
   const template = getAdTemplate(templateId)
   const startDate = dayOffset ? addDays(todayDate, dayOffset) : null
-  const period = startDate ? describePeriod(formula, startDate) : ''
+  const period = startDate ? describePeriod(formula, startDate, slot) : ''
   const waLink = `https://wa.me/${supportWhatsapp}`
   // Jours réservables affichés : trois semaines au départ, étendues à la demande ou par une date déjà choisie.
   const selectableDays = Math.min(MAX_DAYS_AHEAD, Math.max(shownDays, dayOffset ?? 0))
@@ -232,6 +238,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
         if (draft.kind === 'PERSO' || draft.kind === 'PRO') setKind(draft.kind)
         if (typeof draft.text === 'string') setText(draft.text.slice(0, MAX_TEXT_LENGTH))
         if (typeof draft.week === 'boolean') setWeek(draft.week)
+        if (isSlotId(draft.slot)) setSlot(draft.slot)
         if (MESSAGE_STYLES.some((style) => style.id === draft.styleId)) setStyleId(draft.styleId)
         if (typeof draft.whatsapp === 'string') setWhatsapp(draft.whatsapp)
         if (draft.kind === 'PRO' && draft.mode !== 'IMAGE') setMode('TEMPLATE')
@@ -274,12 +281,12 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
     try {
       window.sessionStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ kind, mode, text, styleId, templateId, ad, week, whatsapp, date: startDate ? toIsoDate(startDate) : null })
+        JSON.stringify({ kind, mode, text, styleId, templateId, ad, week, slot, whatsapp, date: startDate ? toIsoDate(startDate) : null })
       )
     } catch {
       // Stockage indisponible : sans conséquence.
     }
-  }, [kind, mode, text, styleId, templateId, ad, week, whatsapp, startDate])
+  }, [kind, mode, text, styleId, templateId, ad, week, slot, whatsapp, startDate])
 
   useEffect(() => {
     setImageSize(null)
@@ -499,6 +506,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
     body.set('formula', formula)
     body.set('date', toIsoDate(startDate))
     body.set('whatsapp', whatsapp)
+    if (formula === 'PERSO') body.set('slot', slot)
     if (askInvoice && wantInvoice && invoiceCompany.trim()) {
       body.set('invoiceCompany', invoiceCompany)
       body.set('invoiceNif', invoiceNif)
@@ -899,7 +907,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                       <span className="text-[22px] leading-none" style={ANTON}>
                         {formatFcfa(FORMULAS.PERSO.price)}
                       </span>
-                      <span className="text-xs font-bold text-[#2B2B33]">la soirée</span>
+                      <span className="text-xs font-bold text-[#2B2B33]">le créneau</span>
                     </span>
                   </button>
                   <button
@@ -1248,13 +1256,34 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
             {step === 2 ? (
               <>
                 <h1 className="m-0 text-[30px] leading-[1.1] uppercase" style={ANTON}>
-                  {kind === 'PERSO' ? 'Quel soir ?' : 'Quand, et combien de temps ?'}
+                  {kind === 'PERSO' ? 'Quel jour, à quel moment ?' : 'Quand, et combien de temps ?'}
                 </h1>
 
                 {kind === 'PERSO' ? (
-                  <p className="m-0 text-base leading-[1.45] text-[#2B2B33]">
-                    Votre message passe toute une soirée, de 18 h à 22 h, plusieurs fois par heure.
-                  </p>
+                  <div className="flex flex-col gap-2.5">
+                    <p className="m-0 text-base leading-[1.45] text-[#2B2B33]">
+                      Votre message passe plusieurs fois par heure, pendant tout le créneau choisi.
+                    </p>
+                    <div role="group" aria-label="Moment de la journée" className="grid grid-cols-3 gap-2">
+                      {SLOT_IDS.map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={slot === id}
+                          onClick={() => {
+                            setSlot(id)
+                            track('select_slot', { slot: id })
+                          }}
+                          className={`min-h-[60px] px-1 rounded-[10px] border-2 border-[#101014] flex flex-col items-center justify-center ${
+                            slot === id ? 'bg-[#FFD500]' : 'bg-white'
+                          }`}
+                        >
+                          <span className="text-[15px] font-bold leading-tight">{SLOTS[id].label}</span>
+                          <span className="text-[13px] leading-tight">{SLOTS[id].hours}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     {[
@@ -1361,7 +1390,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                   ))}
                   {startDate ? (
                     <p aria-live="polite" className="m-0 text-[15px] text-center">
-                      Date choisie : <strong className="font-bold">{describePeriodLong(formula, startDate)}</strong>
+                      Date choisie : <strong className="font-bold">{describePeriodLong(formula, startDate, slot)}</strong>
                     </p>
                   ) : null}
                   {selectableDays < MAX_DAYS_AHEAD ? (

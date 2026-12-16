@@ -123,6 +123,16 @@ describe('calendrier', () => {
     expect(months[0].offsets.length + months[1].offsets.length).toBe(49)
   })
 
+  it('décrit le créneau d’un message personnel, le soir par défaut', () => {
+    const day = new Date(Date.UTC(2027, 0, 19))
+    expect(describePeriod('PERSO', day)).toBe('Le 19/01/2027, 18 h–22 h')
+    expect(describePeriod('PERSO', day, null)).toBe('Le 19/01/2027, 18 h–22 h')
+    expect(describePeriod('PERSO', day, 'MATIN')).toBe('Le 19/01/2027, 7 h–12 h')
+    expect(describePeriod('PERSO', day, 'inconnu')).toBe('Le 19/01/2027, 18 h–22 h')
+    expect(describePeriod('PRO_JOUR', day, 'MATIN')).toBe('Le 19/01/2027')
+    expect(describePeriodLong('PERSO', day, 'APRES_MIDI')).toBe('mardi 19 janvier 2027, l’après-midi (12 h–18 h)')
+  })
+
   it('écrit la date choisie en toutes lettres', () => {
     expect(formatDateLong(new Date(Date.UTC(2027, 0, 19)))).toBe('mardi 19 janvier 2027')
     expect(formatDateLong(new Date(Date.UTC(2027, 0, 1)))).toBe('vendredi 1er janvier 2027')

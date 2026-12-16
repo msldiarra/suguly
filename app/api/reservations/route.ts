@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import {
+  DEFAULT_SLOT,
   ALLOWED_IMAGE_TYPES,
   FORMULAS,
   MAX_IMAGE_BYTES,
@@ -10,6 +11,7 @@ import {
   parseIsoDate,
   todayUtc,
   validateStartDate,
+  isSlotId,
 } from '@/lib/ecran'
 import { createAdBooking, purgeStaleUnpaidImages, startAdBookingPayment } from '@/lib/ecran-db'
 import { getInvoiceConfig, parseInvoiceDetails } from '@/lib/facture'
@@ -108,6 +110,7 @@ export async function POST(req: Request) {
   if (text.length > MAX_TEXT_LENGTH) return bad(`Message trop long (${MAX_TEXT_LENGTH} caractères maximum).`)
 
   const period = bookingPeriod(formula, startDate)
+  const slotInput = form.get('slot')
 
   // Facture : pour les publicités seulement, et seulement une fois le régime de TVA fixé.
   const invoice =
@@ -128,6 +131,7 @@ export async function POST(req: Request) {
       messageText: text || null,
       image,
       invoice,
+      slot: formula === 'PERSO' ? (isSlotId(slotInput) ? slotInput : DEFAULT_SLOT) : null,
     })
 
     try {

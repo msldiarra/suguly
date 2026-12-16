@@ -28,6 +28,8 @@ export interface NewAdBooking {
   image: { data: Buffer; mime: string; name: string } | null
   /** Coordonnées de facturation, quand le client a demandé une facture. */
   invoice?: { company: string; nif: string | null } | null
+  /** Créneau d'un message personnel. */
+  slot?: string | null
 }
 
 export async function createAdBooking(input: NewAdBooking) {
@@ -50,6 +52,7 @@ export async function createAdBooking(input: NewAdBooking) {
           imageName: input.image?.name ?? null,
           invoiceCompany: input.invoice?.company ?? null,
           invoiceNif: input.invoice?.nif ?? null,
+          slot: input.slot ?? null,
         },
         select: { id: true, reference: true, amount: true },
       })
@@ -105,6 +108,7 @@ async function applyPaymentStatus(bookingId: number, status: TransactionStatus, 
           reference: true,
           formula: true,
           startDate: true,
+          slot: true,
           amount: true,
           whatsapp: true,
           contentType: true,
@@ -150,6 +154,7 @@ const PUBLIC_FIELDS = {
   paymentStatus: true,
   contentStatus: true,
   omPayToken: true,
+  slot: true,
   invoiceNumber: true,
   createdAt: true,
 } as const
@@ -205,6 +210,7 @@ export async function listAdBookingsForAdmin() {
       invoiceCompany: true,
       invoiceNif: true,
       invoiceNumber: true,
+      slot: true,
       createdAt: true,
     },
   })

@@ -16,10 +16,10 @@ export const FORMULAS: Record<FormulaId, Formula> = {
   PERSO: {
     id: 'PERSO',
     title: 'Message personnel',
-    shortTitle: 'Message personnel, une soirée',
+    shortTitle: 'Message personnel',
     price: 5000,
     days: 1,
-    lines: ['Anniversaire, mariage, félicitations.', 'Une soirée, de 18 h à 22 h. Sans contenu commercial.'],
+    lines: ['Anniversaire, mariage, félicitations.', 'Un matin, un après-midi ou une soirée, au choix. Sans contenu commercial.'],
   },
   PRO_JOUR: {
     id: 'PRO_JOUR',
@@ -109,10 +109,30 @@ export function formatDateFr(date: Date): string {
   return `${d}/${m}/${date.getUTCFullYear()}`
 }
 
-export function describePeriod(formula: FormulaId, start: Date): string {
+/** Créneaux d'un message personnel. Les trois couvrent les heures d'allumage de l'écran, sans se chevaucher. */
+export const SLOTS = {
+  MATIN: { id: 'MATIN', label: 'Le matin', hours: '7 h–12 h' },
+  APRES_MIDI: { id: 'APRES_MIDI', label: 'L’après-midi', hours: '12 h–18 h' },
+  SOIR: { id: 'SOIR', label: 'Le soir', hours: '18 h–22 h' },
+} as const
+
+export type SlotId = keyof typeof SLOTS
+export const SLOT_IDS = Object.keys(SLOTS) as SlotId[]
+/** Créneau des réservations faites avant le choix du moment, et choix proposé par défaut. */
+export const DEFAULT_SLOT: SlotId = 'SOIR'
+
+export function isSlotId(value: unknown): value is SlotId {
+  return typeof value === 'string' && value in SLOTS
+}
+
+function slotOf(slot: string | null | undefined) {
+  return SLOTS[isSlotId(slot) ? slot : DEFAULT_SLOT]
+}
+
+export function describePeriod(formula: FormulaId, start: Date, slot?: string | null): string {
   const { end } = bookingPeriod(formula, start)
   if (formula === 'PRO_SEMAINE') return `Du ${formatDateFr(start)} au ${formatDateFr(end)}`
-  if (formula === 'PERSO') return `Le ${formatDateFr(start)}, 18 h–22 h`
+  if (formula === 'PERSO') return `Le ${formatDateFr(start)}, ${slotOf(slot).hours}`
   return `Le ${formatDateFr(start)}`
 }
 
@@ -169,9 +189,13 @@ export function formatDateLong(date: Date): string {
 }
 
 /** Période réservée en toutes lettres, pour que le mois choisi ne fasse aucun doute. */
-export function describePeriodLong(formula: FormulaId, start: Date): string {
+export function describePeriodLong(formula: FormulaId, start: Date, slot?: string | null): string {
   const { end } = bookingPeriod(formula, start)
   if (formula === 'PRO_SEMAINE') return `du ${formatDateLong(start)} au ${formatDateLong(end)}`
+  if (formula === 'PERSO') {
+    const chosen = slotOf(slot)
+    return `${formatDateLong(start)}, ${chosen.label.toLowerCase()} (${chosen.hours})`
+  }
   return formatDateLong(start)
 }
 

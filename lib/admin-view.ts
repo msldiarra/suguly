@@ -14,6 +14,7 @@ export interface AdminBooking {
   contentStatus: string
   refundedAt: Date | null
   isTest: boolean
+  slot?: string | null
 }
 
 export const ADMIN_VIEWS = ['a-traiter', 'a-diffuser', 'terminees', 'non-payees', 'tests'] as const
@@ -111,7 +112,7 @@ export function clientMessagesFor(booking: AdminBooking): ClientMessage[] {
 }
 
 export function clientMessageText(booking: AdminBooking, kind: ClientMessage): string {
-  const period = isFormulaId(booking.formula) ? describePeriod(booking.formula, booking.startDate) : ''
+  const period = isFormulaId(booking.formula) ? describePeriod(booking.formula, booking.startDate, booking.slot) : ''
   switch (kind) {
     case 'approved':
       return `Bonjour, ici Suguly. Votre message ${booking.reference} est validé. Diffusion : ${period}. Nous vous enverrons la photo de votre message à l’écran.`

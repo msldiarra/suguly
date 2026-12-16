@@ -295,7 +295,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
                     <div>
                       <span className="text-[#6B6B6B]">Diffusion : </span>
                       {isFormulaId(b.formula)
-                        ? describePeriod(b.formula, b.startDate)
+                        ? describePeriod(b.formula, b.startDate, b.slot)
                         : b.startDate.toISOString().slice(0, 10)}
                     </div>
                     <div>
