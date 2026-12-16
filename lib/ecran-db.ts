@@ -26,6 +26,8 @@ export interface NewAdBooking {
   contentType: 'IMAGE' | 'TEXT'
   messageText: string | null
   image: { data: Buffer; mime: string; name: string } | null
+  /** Coordonnées de facturation, quand le client a demandé une facture. */
+  invoice?: { company: string; nif: string | null } | null
 }
 
 export async function createAdBooking(input: NewAdBooking) {
@@ -46,6 +48,8 @@ export async function createAdBooking(input: NewAdBooking) {
           imageData: input.image?.data ?? null,
           imageMime: input.image?.mime ?? null,
           imageName: input.image?.name ?? null,
+          invoiceCompany: input.invoice?.company ?? null,
+          invoiceNif: input.invoice?.nif ?? null,
         },
         select: { id: true, reference: true, amount: true },
       })
@@ -90,9 +94,11 @@ async function applyPaymentStatus(bookingId: number, status: TransactionStatus, 
     // même si la notification Orange et la vérification de statut arrivent toutes les deux.
     const changed = await prisma.adBooking.updateMany({
       where: { id: bookingId, paymentStatus: { not: 'PAID' } },
-      data: { paymentStatus: 'PAID', ...(txnid ? { omTransactionId: txnid } : {}) },
+      data: { paymentStatus: 'PAID', paidAt: new Date(), ...(txnid ? { omTransactionId: txnid } : {}) },
     })
     if (changed.count > 0) {
+      // La facture reçoit son numéro au moment du paiement, pour que la suite suive l'ordre des encaissements.
+      await assignInvoiceNumber(bookingId).catch((error) => console.error('[facture] numérotation impossible', error))
       const booking = await prisma.adBooking.findUnique({
         where: { id: bookingId },
         select: {
@@ -144,6 +150,7 @@ const PUBLIC_FIELDS = {
   paymentStatus: true,
   contentStatus: true,
   omPayToken: true,
+  invoiceNumber: true,
   createdAt: true,
 } as const
 
@@ -195,6 +202,9 @@ export async function listAdBookingsForAdmin() {
       refundedAt: true,
       isTest: true,
       adminNote: true,
+      invoiceCompany: true,
+      invoiceNif: true,
+      invoiceNumber: true,
       createdAt: true,
     },
   })
@@ -267,5 +277,63 @@ export async function listVisitsSince(from: Date) {
     where: { createdAt: { gte: from } },
     select: { visitorId: true, source: true, maxStep: true, triedDemo: true },
     take: 20000,
+  })
+}
+
+/**
+ * Donne à une réservation payée, avec coordonnées de facturation, le numéro de facture suivant.
+ * La contrainte d'unicité protège la suite : en cas de collision, on reprend avec le numéro d'après.
+ */
+export async function assignInvoiceNumber(bookingId: number): Promise<number | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const booking = await prisma.adBooking.findUnique({
+      where: { id: bookingId },
+      select: { paymentStatus: true, invoiceCompany: true, invoiceNumber: true },
+    })
+    if (!booking || booking.paymentStatus !== 'PAID' || !booking.invoiceCompany) return null
+    if (booking.invoiceNumber) return booking.invoiceNumber
+    const last = await prisma.adBooking.aggregate({ _max: { invoiceNumber: true } })
+    const next = (last._max.invoiceNumber ?? 0) + 1
+    try {
+      const changed = await prisma.adBooking.updateMany({
+        where: { id: bookingId, invoiceNumber: null },
+        data: { invoiceNumber: next },
+      })
+      if (changed.count > 0) return next
+    } catch (error: any) {
+      if (error?.code !== 'P2002') throw error
+    }
+  }
+  throw new Error('Impossible d’attribuer un numéro de facture.')
+}
+
+/** Ajoute ou corrige les coordonnées de facturation depuis l'admin, puis numérote si la réservation est payée. */
+export async function setAdBookingInvoice(reference: string, invoice: { company: string; nif: string | null }) {
+  const booking = await prisma.adBooking.update({
+    where: { reference },
+    data: { invoiceCompany: invoice.company, invoiceNif: invoice.nif },
+    select: { id: true },
+  })
+  await assignInvoiceNumber(booking.id)
+}
+
+export async function getInvoiceData(reference: string) {
+  return prisma.adBooking.findUnique({
+    where: { reference },
+    select: {
+      reference: true,
+      formula: true,
+      startDate: true,
+      amount: true,
+      whatsapp: true,
+      paymentStatus: true,
+      omTransactionId: true,
+      refundedAt: true,
+      paidAt: true,
+      updatedAt: true,
+      invoiceCompany: true,
+      invoiceNif: true,
+      invoiceNumber: true,
+    },
   })
 }

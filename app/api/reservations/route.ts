@@ -12,6 +12,7 @@ import {
   validateStartDate,
 } from '@/lib/ecran'
 import { createAdBooking, purgeStaleUnpaidImages, startAdBookingPayment } from '@/lib/ecran-db'
+import { getInvoiceConfig, parseInvoiceDetails } from '@/lib/facture'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -108,6 +109,10 @@ export async function POST(req: Request) {
 
   const period = bookingPeriod(formula, startDate)
 
+  // Facture : pour les publicités seulement, et seulement une fois le régime de TVA fixé.
+  const invoice =
+    formula !== 'PERSO' && getInvoiceConfig() ? parseInvoiceDetails(form.get('invoiceCompany'), form.get('invoiceNif')) : null
+
   try {
     // Nettoyage opportuniste : ne doit pas empêcher une réservation.
     purgeStaleUnpaidImages().catch((error) => console.error('[ecran] purge failed:', error))
@@ -122,6 +127,7 @@ export async function POST(req: Request) {
       contentType: image ? 'IMAGE' : 'TEXT',
       messageText: text || null,
       image,
+      invoice,
     })
 
     try {

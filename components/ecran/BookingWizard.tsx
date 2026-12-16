@@ -38,6 +38,7 @@ import {
   type AdFields,
   type AdTemplateId,
 } from '@/lib/ad-templates'
+import { INVOICE_COMPANY_MAX, INVOICE_NIF_MAX } from '@/lib/facture'
 import { MESSAGE_STYLES, type MessageStyleId } from '@/lib/message-styles'
 import { drawAd, loadAdFonts, loadPhoto } from '@/lib/render-ad'
 import { canvasToFile, drawMessage, loadMessageFonts } from '@/lib/render-message'
@@ -60,6 +61,8 @@ interface Props {
   screen: ScreenInfo
   cancelled: boolean
   supportWhatsapp: string
+  /** Vrai quand les factures sont activées : la demande de facture est alors proposée aux annonceurs. */
+  invoiceEnabled?: boolean
 }
 
 type Kind = 'PERSO' | 'PRO'
@@ -109,7 +112,7 @@ function Radio({ on }: { on: boolean }) {
   )
 }
 
-export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Props) {
+export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoiceEnabled }: Props) {
   const [step, setStep] = useState<Step>(0)
   const [kind, setKind] = useState<Kind | null>(null)
   const [mode, setMode] = useState<Mode>('TEXT')
@@ -134,6 +137,10 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // Essai libre sur l'accueil : ce que le visiteur tape s'affiche aussitôt sur le panneau.
   const [demo, setDemo] = useState('')
   const [shownDays, setShownDays] = useState(CALENDAR_START_DAYS)
+  const [wantInvoice, setWantInvoice] = useState(false)
+  const [invoiceCompany, setInvoiceCompany] = useState('')
+  const [invoiceNif, setInvoiceNif] = useState('')
+  const askInvoice = Boolean(invoiceEnabled) && kind === 'PRO'
   // L'accueil parle soit aux particuliers, soit aux commerçants ; le visiteur choisit en haut de page.
   const [audience, setAudience] = useState<Audience>('perso')
   const examples = audience === 'pro' ? EXAMPLES_PRO : EXAMPLES
@@ -469,6 +476,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     }
     if (step === 3) {
       if (!normalizeMaliPhone(whatsapp)) return setError('Entrez votre numéro WhatsApp à 8 chiffres.')
+      if (askInvoice && wantInvoice && !invoiceCompany.trim()) {
+        return setError('Écrivez le nom de l’entreprise à facturer, ou décochez la facture.')
+      }
       return goTo(4)
     }
   }
@@ -489,6 +499,10 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     body.set('formula', formula)
     body.set('date', toIsoDate(startDate))
     body.set('whatsapp', whatsapp)
+    if (askInvoice && wantInvoice && invoiceCompany.trim()) {
+      body.set('invoiceCompany', invoiceCompany)
+      body.set('invoiceNif', invoiceNif)
+    }
     if (mode === 'IMAGE' && file) body.set('image', file)
     if (mode === 'TEXT') {
       body.set('text', text.trim())
@@ -1414,6 +1428,58 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   </div>
                   <div className="text-sm text-[#3A3A44]">Aucun compte à créer.</div>
                 </div>
+
+                {askInvoice ? (
+                  <div className="bg-white rounded-2xl p-4 flex flex-col gap-3">
+                    <label className="flex items-center gap-3 cursor-pointer min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={wantInvoice}
+                        onChange={(e) => {
+                          setWantInvoice(e.target.checked)
+                          setError(null)
+                        }}
+                        className="w-6 h-6 accent-[#101014]"
+                      />
+                      <span className="text-base font-bold">J’ai besoin d’une facture</span>
+                    </label>
+                    {wantInvoice ? (
+                      <>
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="facture-nom" className="text-base font-bold">
+                            Nom de l’entreprise
+                          </label>
+                          <input
+                            id="facture-nom"
+                            type="text"
+                            maxLength={INVOICE_COMPANY_MAX}
+                            autoComplete="organization"
+                            value={invoiceCompany}
+                            onChange={(e) => {
+                              setInvoiceCompany(e.target.value)
+                              setError(null)
+                            }}
+                            className={INPUT}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor="facture-nif" className="text-base font-bold">
+                            NIF (facultatif)
+                          </label>
+                          <input
+                            id="facture-nif"
+                            type="text"
+                            maxLength={INVOICE_NIF_MAX}
+                            value={invoiceNif}
+                            onChange={(e) => setInvoiceNif(e.target.value)}
+                            className={INPUT}
+                          />
+                        </div>
+                        <div className="text-sm text-[#3A3A44]">La facture sera disponible dès que le paiement est confirmé.</div>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
               </>
             ) : null}
 

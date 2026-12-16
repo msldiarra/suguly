@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { FORMULAS, describePeriod, formatFcfa, isFormulaId } from '@/lib/ecran'
 import { getScreenInfo, getSupportWhatsapp } from '@/lib/ecran-config'
 import { getAdBookingWithFreshStatus } from '@/lib/ecran-db'
+import { getInvoiceConfig } from '@/lib/facture'
 import { ConfirmationTracker } from '@/components/ecran/ConfirmationTracker'
 import { Logo } from '@/components/ecran/Logo'
 
@@ -48,6 +49,7 @@ export default async function ConfirmationPage({ params }: { params: { reference
   const waMessage = `Bonjour, voici ma réservation Suguly.\nRéférence : ${booking.reference}\n${formulaTitle}\nDiffusion : ${periodText}`
   const waReferenceLink = `${waLink}?text=${encodeURIComponent(waMessage)}`
   const paid = booking.paymentStatus === 'PAID'
+  const invoicesEnabled = getInvoiceConfig() !== null
   const failed = booking.paymentStatus === 'PAYMENT_FAILED'
   const rejected = booking.contentStatus === 'REJECTED'
   const approved = booking.contentStatus === 'APPROVED' || booking.contentStatus === 'BROADCAST'
@@ -136,6 +138,14 @@ export default async function ConfirmationPage({ params }: { params: { reference
               style={ANTON}
             >
               Envoyer ma référence sur WhatsApp
+            </a>
+          ) : null}
+          {paid && booking.invoiceNumber && invoicesEnabled ? (
+            <a
+              href={`/facture/${booking.reference}`}
+              className="min-h-[52px] rounded-xl bg-white text-[#101014] border-2 border-[#101014] text-[17px] font-bold flex items-center justify-center text-center px-3"
+            >
+              Voir et télécharger ma facture
             </a>
           ) : null}
           {paid ? (

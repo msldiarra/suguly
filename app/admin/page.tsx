@@ -18,7 +18,8 @@ import { FORMULAS, describePeriod, formatDateFr, formatFcfa, isFormulaId, todayU
 import { getLaunchDate } from '@/lib/ecran-config'
 import { listAdBookingsForAdmin, listVisitsSince } from '@/lib/ecran-db'
 import { PERIODS, PERIOD_LABELS, computeDemo, computeFunnel, computeSources, isPeriod, periodStart, type Period } from '@/lib/funnel'
-import { logout, updateContentStatus, updateNote, updateRefunded, updateTest } from './actions'
+import { getInvoiceConfig } from '@/lib/facture'
+import { logout, updateContentStatus, updateInvoice, updateNote, updateRefunded, updateTest } from './actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -71,6 +72,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
   if (!isAdmin()) redirect('/admin/connexion')
 
   const today = todayUtc()
+  const invoicesEnabled = getInvoiceConfig() !== null
   const period: Period = isPeriod(searchParams?.periode) ? searchParams.periode : 'lancement'
   const launch = getLaunchDate()
   const from = periodStart(period, new Date(), launch)
@@ -381,6 +383,46 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
                       </a>
                     ))}
                   </div>
+
+                  {invoicesEnabled && b.formula !== 'PERSO' ? (
+                  <form action={updateInvoice} className="flex flex-wrap items-center gap-2 border-t border-[#E4E3DD] pt-3 text-sm">
+                    <input type="hidden" name="reference" value={b.reference} />
+                    <span className="text-[#6B6B6B]">Facture :</span>
+                    <label htmlFor={`fact-nom-${b.id}`} className="sr-only">
+                      Entreprise à facturer pour {b.reference}
+                    </label>
+                    <input
+                      id={`fact-nom-${b.id}`}
+                      name="company"
+                      type="text"
+                      maxLength={80}
+                      required
+                      defaultValue={b.invoiceCompany ?? ''}
+                      placeholder="Entreprise à facturer"
+                      className="flex-1 min-w-[160px] px-3 py-2 border border-[#D1D1D1] rounded-lg"
+                    />
+                    <label htmlFor={`fact-nif-${b.id}`} className="sr-only">
+                      NIF du client pour {b.reference}
+                    </label>
+                    <input
+                      id={`fact-nif-${b.id}`}
+                      name="nif"
+                      type="text"
+                      maxLength={30}
+                      defaultValue={b.invoiceNif ?? ''}
+                      placeholder="NIF (facultatif)"
+                      className="w-[150px] px-3 py-2 border border-[#D1D1D1] rounded-lg"
+                    />
+                    <button type="submit" className={QUIET}>
+                      Enregistrer
+                    </button>
+                    {paid && b.invoiceNumber ? (
+                      <a href={`/facture/${b.reference}`} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-white`}>
+                        Ouvrir la facture
+                      </a>
+                    ) : null}
+                  </form>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#E4E3DD] pt-3">
                     {paid ? (

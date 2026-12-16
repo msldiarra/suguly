@@ -140,6 +140,10 @@ model AdBooking {
   omPayToken      String?
   omNotifToken    String?
   refundedAt      DateTime?
+  paidAt          DateTime?
+  invoiceCompany  String?
+  invoiceNif      String?
+  invoiceNumber   Int?     @unique
   isTest          Boolean  @default(false)
   adminNote       String?
   createdAt       DateTime @default(now())

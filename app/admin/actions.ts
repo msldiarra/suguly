@@ -5,9 +5,11 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ADMIN_COOKIE, checkAdminPassword, createAdminSession, isAdmin, isAdminConfigured } from '@/lib/admin-auth'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
+import { parseInvoiceDetails } from '@/lib/facture'
 import {
   CONTENT_STATUSES,
   setAdBookingContentStatus,
+  setAdBookingInvoice,
   setAdBookingNote,
   setAdBookingRefunded,
   setAdBookingTest,
@@ -84,5 +86,14 @@ export async function updateNote(formData: FormData): Promise<void> {
   const reference = readReference(formData)
   const note = formData.get('note')
   await setAdBookingNote(reference, typeof note === 'string' ? note.slice(0, 300) : '')
+  revalidatePath('/admin')
+}
+
+/** Ajoute ou corrige l'entreprise à facturer ; une réservation payée reçoit alors son numéro de facture. */
+export async function updateInvoice(formData: FormData): Promise<void> {
+  const reference = readReference(formData)
+  const invoice = parseInvoiceDetails(formData.get('company'), formData.get('nif'))
+  if (!invoice) throw new Error('Nom de l’entreprise manquant')
+  await setAdBookingInvoice(reference, invoice)
   revalidatePath('/admin')
 }
