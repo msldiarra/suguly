@@ -94,6 +94,8 @@ type Example = { image: string } | { text: string; style: MessageStyleId }
 const EXAMPLES: Example[] = [
   { image: '/votre-pub-ici.png' },
   { text: 'Joyeux anniversaire Awa !', style: 'festif' },
+  // Prénoms inventés : ne jamais mettre ici un vrai faire-part.
+  { text: 'Fatoumata & Moussa se marient ce dimanche', style: 'mariage' },
   { image: '/exemple-publicite.jpg' },
 ]
 // Côté commerçant, le panneau de l'accueil ne montre que des publicités.

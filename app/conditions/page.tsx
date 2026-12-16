@@ -72,6 +72,8 @@ export default function ConditionsPage() {
             </ul>
             <p className="m-0">
               Vous êtes responsable du contenu que vous nous confiez et vous garantissez avoir le droit de le diffuser.
+              Pour un faire-part, un anniversaire ou tout message qui nomme ou montre quelqu’un, vous garantissez avoir
+              l’accord de cette personne.
             </p>
           </Section>
 
