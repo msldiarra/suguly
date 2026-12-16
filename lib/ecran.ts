@@ -159,3 +159,41 @@ const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.',
 export function monthShort(date: Date): string {
   return MONTHS_SHORT[date.getUTCMonth()]
 }
+
+const WEEKDAYS_LONG = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
+
+/** Date en toutes lettres, par exemple « mardi 19 janvier 2027 ». */
+export function formatDateLong(date: Date): string {
+  const day = date.getUTCDate()
+  return `${WEEKDAYS_LONG[date.getUTCDay()]} ${day === 1 ? '1er' : day} ${monthLong(date)} ${date.getUTCFullYear()}`
+}
+
+/** Période réservée en toutes lettres, pour que le mois choisi ne fasse aucun doute. */
+export function describePeriodLong(formula: FormulaId, start: Date): string {
+  const { end } = bookingPeriod(formula, start)
+  if (formula === 'PRO_SEMAINE') return `du ${formatDateLong(start)} au ${formatDateLong(end)}`
+  return formatDateLong(start)
+}
+
+export interface CalendarMonth {
+  /** Par exemple « Janvier 2027 ». */
+  title: string
+  /** Cases vides avant le premier jour affiché, pour l'aligner sous son jour de semaine. */
+  lead: number
+  /** Jours affichés, en nombre de jours depuis aujourd'hui. */
+  offsets: number[]
+}
+
+/** Découpe la plage du calendrier mois par mois : chaque mois a son titre et sa propre grille. */
+export function calendarMonths(today: Date, range: { start: number; end: number }): CalendarMonth[] {
+  const months: CalendarMonth[] = []
+  for (let offset = range.start; offset <= range.end; offset += 1) {
+    const date = addDays(today, offset)
+    const name = monthLong(date)
+    const title = `${name.charAt(0).toUpperCase()}${name.slice(1)} ${date.getUTCFullYear()}`
+    const last = months[months.length - 1]
+    if (last && last.title === title) last.offsets.push(offset)
+    else months.push({ title, lead: mondayIndex(date), offsets: [offset] })
+  }
+  return months
+}

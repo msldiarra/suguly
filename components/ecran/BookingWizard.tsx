@@ -11,11 +11,12 @@ import {
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
   addDays,
+  calendarMonths,
   calendarRange,
+  describePeriodLong,
   describePeriod,
   formatFcfa,
   monthLong,
-  monthShort,
   nextSaturdayOffset,
   normalizeMaliPhone,
   parseIsoDate,
@@ -177,14 +178,6 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const selectableDays = Math.min(MAX_DAYS_AHEAD, Math.max(shownDays, dayOffset ?? 0))
   const range = calendarRange(todayDate, formula, dayOffset, selectableDays)
   const saturdayOffset = nextSaturdayOffset(todayDate)
-  const firstShown = addDays(todayDate, 1)
-  const lastShown = addDays(todayDate, range.end)
-  const calendarTitle =
-    firstShown.getUTCMonth() === lastShown.getUTCMonth()
-      ? `${monthLong(firstShown)} ${firstShown.getUTCFullYear()}`
-      : firstShown.getUTCFullYear() === lastShown.getUTCFullYear()
-        ? `${monthLong(firstShown)} – ${monthLong(lastShown)} ${lastShown.getUTCFullYear()}`
-        : `${monthLong(firstShown)} ${firstShown.getUTCFullYear()} – ${monthLong(lastShown)} ${lastShown.getUTCFullYear()}`
   const supportLabel = `+${supportWhatsapp.slice(0, 3)} ${supportWhatsapp.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}`
 
   // Change d'étape, en gardant le bouton « retour » du téléphone utilisable.
@@ -1307,46 +1300,56 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   <div className="text-base font-bold">
                     {kind === 'PRO' && week ? 'Ou touchez le premier jour' : 'Ou touchez le jour souhaité'}
                   </div>
-                  <div className="text-center text-[15px] font-bold capitalize">{calendarTitle}</div>
-                  <div className="grid grid-cols-7 gap-1.5">
-                    {WEEK_HEADER.map((day) => (
-                      <div key={day} aria-hidden="true" className="text-center text-xs font-bold text-[#3A3A44]">
-                        {day}
+                  {calendarMonths(todayDate, range).map((month) => (
+                    <div key={month.title} className="flex flex-col gap-1.5">
+                      <div className="text-center text-[16px] font-bold bg-[#F4F3EE] rounded-lg py-1.5">{month.title}</div>
+                      <div className="grid grid-cols-7 gap-1.5">
+                        {WEEK_HEADER.map((day) => (
+                          <div key={day} aria-hidden="true" className="text-center text-xs font-bold text-[#3A3A44]">
+                            {day}
+                          </div>
+                        ))}
+                        {Array.from({ length: month.lead }, (_, i) => (
+                          <div key={`vide-${i}`} aria-hidden="true" />
+                        ))}
+                        {month.offsets.map((offset) => {
+                          const d = addDays(todayDate, offset)
+                          const on = offset === dayOffset
+                          const inRange = dayOffset !== null && offset > dayOffset && offset < dayOffset + current.days
+                          const selectable = offset >= 1 && offset <= selectableDays
+                          return (
+                            <button
+                              key={offset}
+                              type="button"
+                              disabled={!selectable}
+                              aria-pressed={on}
+                              aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthLong(d)}`}
+                              onClick={() => {
+                                setDayOffset(offset)
+                                setError(null)
+                              }}
+                              className={`min-h-[50px] rounded-[10px] flex items-center justify-center border-2 text-[17px] font-bold ${
+                                on
+                                  ? 'bg-[#101014] text-[#FFD500] border-[#101014]'
+                                  : inRange
+                                    ? 'bg-[#FFD500] border-[#101014]'
+                                    : selectable
+                                      ? 'bg-white border-[#101014]'
+                                      : 'bg-[#F4F3EE] border-transparent text-[#9A9AA2]'
+                              }`}
+                            >
+                              {d.getUTCDate()}
+                            </button>
+                          )
+                        })}
                       </div>
-                    ))}
-                    {Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i).map((offset) => {
-                      const d = addDays(todayDate, offset)
-                      const on = offset === dayOffset
-                      const inRange = dayOffset !== null && offset > dayOffset && offset < dayOffset + current.days
-                      const selectable = offset >= 1 && offset <= selectableDays
-                      const firstOfMonth = d.getUTCDate() === 1
-                      return (
-                        <button
-                          key={offset}
-                          type="button"
-                          disabled={!selectable}
-                          aria-pressed={on}
-                          aria-label={`${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${monthLong(d)}`}
-                          onClick={() => {
-                            setDayOffset(offset)
-                            setError(null)
-                          }}
-                          className={`min-h-[50px] rounded-[10px] flex flex-col items-center justify-center border-2 ${
-                            on
-                              ? 'bg-[#101014] text-[#FFD500] border-[#101014]'
-                              : inRange
-                                ? 'bg-[#FFD500] border-[#101014]'
-                                : selectable
-                                  ? 'bg-white border-[#101014]'
-                                  : 'bg-[#F4F3EE] border-transparent text-[#9A9AA2]'
-                          }`}
-                        >
-                          <span className="text-[17px] font-bold leading-tight">{d.getUTCDate()}</span>
-                          {firstOfMonth ? <span className="text-[10px] font-bold leading-tight">{monthShort(d)}</span> : null}
-                        </button>
-                      )
-                    })}
-                  </div>
+                    </div>
+                  ))}
+                  {startDate ? (
+                    <p aria-live="polite" className="m-0 text-[15px] text-center">
+                      Date choisie : <strong className="font-bold">{describePeriodLong(formula, startDate)}</strong>
+                    </p>
+                  ) : null}
                   {selectableDays < MAX_DAYS_AHEAD ? (
                     <button
                       type="button"

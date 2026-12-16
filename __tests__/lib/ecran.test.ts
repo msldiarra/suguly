@@ -4,7 +4,10 @@ import {
   CALENDAR_START_DAYS,
   addDays,
   bookingPeriod,
+  calendarMonths,
   calendarRange,
+  describePeriodLong,
+  formatDateLong,
   mondayIndex,
   nextSaturdayOffset,
   describePeriod,
@@ -107,6 +110,25 @@ describe('calendrier', () => {
 
   it('couvre au moins les 21 jours réservables', () => {
     expect(calendarRange(saturday, 'PERSO', null).end).toBeGreaterThanOrEqual(CALENDAR_START_DAYS)
+  })
+
+  it('découpe le calendrier mois par mois, chaque mois aligné sur son jour de semaine', () => {
+    const wednesday = new Date(Date.UTC(2026, 11, 16))
+    const months = calendarMonths(wednesday, calendarRange(wednesday, 'PERSO', null, 42))
+    expect(months.map((m) => m.title)).toEqual(['Décembre 2026', 'Janvier 2027'])
+    // Le lundi 14 décembre ouvre la première grille ; le 1er janvier 2027 est un vendredi.
+    expect(months[0].lead).toBe(0)
+    expect(months[1].lead).toBe(4)
+    expect(toIsoDate(addDays(wednesday, months[1].offsets[0]))).toBe('2027-01-01')
+    expect(months[0].offsets.length + months[1].offsets.length).toBe(49)
+  })
+
+  it('écrit la date choisie en toutes lettres', () => {
+    expect(formatDateLong(new Date(Date.UTC(2027, 0, 19)))).toBe('mardi 19 janvier 2027')
+    expect(formatDateLong(new Date(Date.UTC(2027, 0, 1)))).toBe('vendredi 1er janvier 2027')
+    expect(describePeriodLong('PRO_SEMAINE', new Date(Date.UTC(2026, 11, 28)))).toBe(
+      'du lundi 28 décembre 2026 au dimanche 3 janvier 2027'
+    )
   })
 
   it('s’étend aux semaines suivantes quand le visiteur le demande', () => {
