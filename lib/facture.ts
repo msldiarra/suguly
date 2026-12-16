@@ -4,7 +4,7 @@
 export type VatMode = 'incluse' | 'aucune'
 
 export interface InvoiceConfig {
-  /** Régime de TVA choisi avec le comptable. Tant qu'il n'est pas défini, aucune facture n'est émise. */
+  /** Régime de TVA. Par défaut « incluse » : les prix du site sont TTC, TVA à 18 % comprise. */
   vat: VatMode
   /** Mention ajoutée sous les totaux, par exemple la raison d'une absence de TVA. */
   note: string
@@ -24,9 +24,12 @@ export const ISSUER = {
   website: 'nivel.africa',
 }
 
-/** Configuration des factures, ou null si le régime de TVA n'a pas encore été fixé. */
+/**
+ * Configuration des factures. Les prix du site sont TTC, TVA à 18 % incluse : c'est le réglage par défaut.
+ * FACTURE_TVA=aucune retire la ligne de TVA ; FACTURE_TVA=desactivee coupe les factures (renvoie null).
+ */
 export function getInvoiceConfig(env: Record<string, string | undefined> = process.env): InvoiceConfig | null {
-  const vat = env.FACTURE_TVA
+  const vat = env.FACTURE_TVA?.trim() || 'incluse'
   if (vat !== 'incluse' && vat !== 'aucune') return null
   return { vat, note: env.FACTURE_MENTION?.trim() ?? '', address: env.FACTURE_ADRESSE?.trim() || 'Bamako, Mali' }
 }

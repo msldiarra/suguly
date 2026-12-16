@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { computeInvoiceTotals, formatInvoiceNumber, getInvoiceConfig, parseInvoiceDetails } from '@/lib/facture'
 
 describe('factures', () => {
-  it('reste désactivée tant que le régime de TVA n’est pas fixé', () => {
-    expect(getInvoiceConfig({})).toBeNull()
-    expect(getInvoiceConfig({ FACTURE_TVA: 'oui' })).toBeNull()
+  it('applique la TVA incluse par défaut, et se coupe sur demande', () => {
+    expect(getInvoiceConfig({})).toEqual({ vat: 'incluse', note: '', address: 'Bamako, Mali' })
+    expect(getInvoiceConfig({ FACTURE_TVA: 'desactivee' })).toBeNull()
     expect(getInvoiceConfig({ FACTURE_TVA: 'incluse' })).toEqual({ vat: 'incluse', note: '', address: 'Bamako, Mali' })
     expect(getInvoiceConfig({ FACTURE_TVA: 'aucune', FACTURE_MENTION: ' Exonéré ', FACTURE_ADRESSE: 'ACI 2000' })).toEqual({
       vat: 'aucune',
