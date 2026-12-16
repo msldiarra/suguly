@@ -78,7 +78,7 @@ export function PanelPhoto({ messageUrl, caption, instant = false }: Props) {
                   key={`out-${slides.previous}`}
                   src={slides.previous}
                   alt=""
-                  className="panel-slide-out absolute inset-0 w-full h-full max-w-none"
+                  className="panel-slide-out absolute inset-0 w-full h-full max-w-none object-contain"
                 />
               ) : null}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -86,7 +86,7 @@ export function PanelPhoto({ messageUrl, caption, instant = false }: Props) {
                 key={`in-${slides.current}`}
                 src={slides.current}
                 alt=""
-                className={`absolute inset-0 w-full h-full max-w-none ${slides.previous ? 'panel-slide-in' : ''}`}
+                className={`absolute inset-0 w-full h-full max-w-none object-contain ${slides.previous ? 'panel-slide-in' : ''}`}
               />
             </div>
           </div>

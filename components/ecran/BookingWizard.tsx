@@ -137,7 +137,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   const demoText = demo.trim()
   const [demoFocused, setDemoFocused] = useState(false)
   // Pendant l'essai, le panneau ne défile plus : il montre le message, sans animation.
-  const demoActive = Boolean(demoText) || demoFocused
+  // Côté commerçant, l'essai accepte aussi l'affiche du visiteur.
+  const homeImage = audience === 'pro' && Boolean(file) ? previewUrl : null
+  const demoActive = Boolean(demoText) || demoFocused || Boolean(homeImage)
   const demoPanelRef = useRef<HTMLDivElement>(null)
 
   // Sur téléphone, le clavier cache la moitié de l'écran : on remonte le panneau en haut
@@ -228,7 +230,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
         if (typeof draft.week === 'boolean') setWeek(draft.week)
         if (MESSAGE_STYLES.some((style) => style.id === draft.styleId)) setStyleId(draft.styleId)
         if (typeof draft.whatsapp === 'string') setWhatsapp(draft.whatsapp)
-        if (draft.mode === 'TEMPLATE' && draft.kind === 'PRO') setMode('TEMPLATE')
+        if (draft.kind === 'PRO' && draft.mode !== 'IMAGE') setMode('TEMPLATE')
         if (isAdTemplateId(draft.templateId)) setTemplateId(draft.templateId)
         if (draft.ad && typeof draft.ad === 'object') {
           const saved = draft.ad as Record<string, unknown>
@@ -337,6 +339,10 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
   // L'exemple de la présentation est dessiné avec les mêmes modèles que les vrais messages.
   useEffect(() => {
     if (step !== 0) return
+    if (homeImage) {
+      setExampleUrl(homeImage)
+      return
+    }
     if (demoText) {
       let staleDemo = false
       const timer = window.setTimeout(async () => {
@@ -368,7 +374,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     return () => {
       stale = true
     }
-  }, [step, example, demoText, audience, examples])
+  }, [step, example, demoText, audience, examples, homeImage])
 
   // Exemples qui défilent sur l'écran de présentation.
   useEffect(() => {
@@ -383,7 +389,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
     track('start_booking', { ...(demoText ? { entry: 'essai' } : {}), audience })
     if (audience === 'pro') {
       setKind('PRO')
-      setMode('TEMPLATE')
+      setMode(homeImage ? 'IMAGE' : 'TEMPLATE')
       if (demoText) setAd((fields) => ({ ...fields, shop: demoText.slice(0, AD_SHOP_MAX) }))
     } else if (demoText) {
       setKind('PERSO')
@@ -591,7 +597,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   messageUrl={exampleUrl}
                   instant={demoActive}
                   caption={
-                    demoText
+                    demoText || homeImage
                       ? audience === 'pro'
                         ? 'Illustration · Votre publicité sur l’écran'
                         : 'Illustration · Votre message sur l’écran'
@@ -605,8 +611,9 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
             {screen.photoUrl ? null : (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="essai" className="text-[15px] font-bold text-[#FFD500]">
-                  {audience === 'pro' ? 'Essayez : écrivez le nom de votre boutique' : 'Essayez : écrivez votre message'}
+                  {audience === 'pro' ? 'Essayez : votre nom ou votre affiche' : 'Essayez : écrivez votre message'}
                 </label>
+                <div className="flex gap-2">
                 <input
                   id="essai"
                   type="text"
@@ -618,6 +625,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                       recordDemo()
                     }
                     setDemo(e.target.value)
+                    // Taper un nom revient au modèle : l'affiche envoyée n'est plus affichée.
+                    if (audience === 'pro' && file) setFile(null)
                   }}
                   onFocus={() => setDemoFocused(true)}
                   onBlur={() => setDemoFocused(false)}
@@ -626,8 +635,36 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') startFromHome()
                   }}
-                  className="w-full min-h-[52px] px-3.5 text-lg bg-white text-[#101014] border-2 border-[#FFD500] rounded-[10px]"
+                  className="flex-1 min-w-0 min-h-[52px] px-3.5 text-lg bg-white text-[#101014] border-2 border-[#FFD500] rounded-[10px]"
                 />
+                {audience === 'pro' ? (
+                  <label
+                    className={`relative shrink-0 cursor-pointer min-h-[52px] px-3 flex items-center text-center text-[14px] leading-tight font-bold rounded-[10px] border-2 border-[#FFD500] ${
+                      homeImage ? 'bg-[#FFD500] text-[#101014]' : 'text-[#FFD500]'
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      className="absolute opacity-0 w-px h-px"
+                      onChange={(e) => {
+                        const picked = e.target.files?.[0] ?? null
+                        if (!picked) return
+                        setDemo('')
+                        acceptFile(picked)
+                        track('demo_image')
+                        recordDemo()
+                      }}
+                    />
+                    {homeImage ? 'Changer d’affiche' : 'Mon affiche'}
+                  </label>
+                ) : null}
+                </div>
+                {audience === 'pro' && error && step === 0 ? (
+                  <p role="alert" className="m-0 text-sm font-bold text-[#FFB4A8]">
+                    {error}
+                  </p>
+                ) : null}
               </div>
             )}
             <div className="flex items-end justify-between lg:justify-start gap-3 lg:gap-8">
@@ -651,9 +688,11 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
               onClick={startFromHome}
             >
               {audience === 'pro'
-                ? demoText
-                  ? 'Continuer ma publicité'
-                  : 'Créer ma publicité'
+                ? homeImage
+                  ? 'Continuer avec mon affiche'
+                  : demoText
+                    ? 'Continuer ma publicité'
+                    : 'Créer ma publicité'
                 : demoText
                   ? 'Continuer avec ce message'
                   : 'Créer mon message'}
@@ -857,6 +896,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                     aria-pressed={kind === 'PRO'}
                     onClick={() => {
                       setKind('PRO')
+                      // Une publicité se fait avec un modèle ou une image, pas avec un simple texte.
+                      if (mode === 'TEXT') setMode('TEMPLATE')
                       setError(null)
                     }}
                     className={`${CHOICE} ${kind === 'PRO' ? 'bg-[#FFD500]' : 'bg-white'}`}
@@ -877,7 +918,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
 
                 {kind ? (
                   <>
-                    <div className={`grid gap-2 ${kind === 'PRO' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    <div className={`grid gap-2 grid-cols-2`}>
                       {kind === 'PRO' ? (
                         <button
                           type="button"
@@ -892,20 +933,21 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp }: Pro
                         >
                           Utiliser un modèle
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        aria-pressed={mode === 'TEXT'}
-                        onClick={() => {
-                          setMode('TEXT')
-                          setError(null)
-                        }}
-                        className={`min-h-[50px] px-1 text-[14px] leading-tight font-bold border-2 border-[#101014] rounded-[10px] ${
-                          mode === 'TEXT' ? 'bg-[#FFD500]' : 'bg-white'
-                        }`}
-                      >
-                        Écrire un texte
-                      </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'TEXT'}
+                          onClick={() => {
+                            setMode('TEXT')
+                            setError(null)
+                          }}
+                          className={`min-h-[50px] px-1 text-[14px] leading-tight font-bold border-2 border-[#101014] rounded-[10px] ${
+                            mode === 'TEXT' ? 'bg-[#FFD500]' : 'bg-white'
+                          }`}
+                        >
+                          Écrire un texte
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-pressed={mode === 'IMAGE'}
