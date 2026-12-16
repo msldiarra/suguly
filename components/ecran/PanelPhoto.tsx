@@ -8,10 +8,10 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '@/lib/ecran'
 
 // Dimensions de l'image et transformation qui pose un rectangle au format de l'écran
 // sur les quatre coins du panneau (calculée pour public/ecran-illustration.jpg).
-const PHOTO_WIDTH = 1000
-const PHOTO_HEIGHT = 557
+const PHOTO_WIDTH = 1200
+const PHOTO_HEIGHT = 669
 const PANEL_TRANSFORM =
-  'matrix3d(0.6501839, -0.09995297, 0, -0.0002573946, -0.007413223, 0.766371, 0, -1.054614e-05, 0, 0, 1, 0, 351.5764, 87.47756, 0, 1)'
+  'matrix3d(0.8182129, -0.08264177, 0, -0.0001802678, -0.0605648, 0.8044172, 0, -9.224487e-05, 0, 0, 1, 0, 322.6562, 67.21262, 0, 1)'
 
 interface Props {
   messageUrl: string | null
