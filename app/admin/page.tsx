@@ -317,7 +317,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: { vue
                       </a>
                     </div>
                     <div>
-                      <span className="text-[#6B6B6B]">Transaction Orange : </span>
+                      <span className="text-[#6B6B6B]">Transaction {b.paymentProvider === 'LOGA' ? 'Loga' : 'Orange'} : </span>
                       {b.omTransactionId ?? '—'}
                     </div>
                     <div>

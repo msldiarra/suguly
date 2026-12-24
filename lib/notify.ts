@@ -15,6 +15,7 @@ export interface PaidBookingSummary {
   contentType: string
   messageText: string | null
   omTransactionId: string | null
+  paymentProvider?: string | null
   slot?: string | null
 }
 
@@ -31,7 +32,7 @@ export function buildPaidBookingMessage(b: PaidBookingSummary): { subject: strin
     `Diffusion : ${period}`,
     content,
     `Client WhatsApp : https://wa.me/223${b.whatsapp}`,
-    b.omTransactionId ? `Transaction Orange : ${b.omTransactionId}` : null,
+    b.omTransactionId ? `Transaction ${b.paymentProvider === 'LOGA' ? 'Loga' : 'Orange'} : ${b.omTransactionId}` : null,
     `Administration : ${SITE_URL}/admin`,
   ].filter((line): line is string => Boolean(line))
 

@@ -23,6 +23,20 @@ L'ancienne boutique en ligne est archivée sur la branche `archive/boutique`.
    selon les variables définies).
 7. `/conditions` présente les conditions de diffusion, d'annulation et de remboursement.
 
+## Paiement par Loga
+
+Loga est un second moyen de paiement, facultatif, pour les clients qui paient avec un alias
+PI-SPI (banque ou autre portefeuille). Il est actif quand les variables `LOGA_*` sont renseignées.
+
+1. `POST /api/reservations` reçoit `provider=LOGA`, crée un lien de paiement Loga et envoie le
+   client sur `/confirmation/<référence>`.
+2. Cette page affiche le bouton « Payer », qui ouvre la page de Loga, et se recharge toute seule
+   en interrogeant Loga jusqu'à l'arrivée du paiement. Loga envoie aussi le lien par SMS.
+3. Loga notifie `/api/payments/loga/notify`. La signature `X-Signature` est vérifiée avec
+   `LOGA_SECRET_KEY`. Cette adresse doit être configurée par Loga sur la souscription.
+
+Sans `LOGA_PUBLIC=1`, le choix n'apparaît que par le lien d'essai `/?paiement=loga`.
+
 ## Messages écrits
 
 Un message écrit est dessiné dans le navigateur, dans l'un des quatre modèles, en image
@@ -50,6 +64,7 @@ affiche aussi le nombre de réservations commencées, payées et le montant enca
 | `lib/ecran.ts` | Formules, tarifs, dates, numéros : règles pures, testées |
 | `lib/ecran-db.ts` | Réservations en base et suivi du paiement |
 | `lib/orange-money-webpay.ts` | Appels à l'API Orange Money Web Payment |
+| `lib/loga-pay.ts` | Appels à l'API Loga (liens de paiement PI-SPI) et vérification du webhook |
 | `lib/admin-auth.ts` | Mot de passe administrateur et cookie de session signé |
 | `lib/ecran-config.ts` | Fiche de l'écran et numéro du service client |
 | `lib/message-styles.ts`, `lib/render-message.ts` | Modèles de message et dessin de l'image diffusée |

@@ -69,6 +69,8 @@ interface Props {
   supportWhatsapp: string
   /** Vrai quand les factures sont activées : la demande de facture est alors proposée aux annonceurs. */
   invoiceEnabled?: boolean
+  /** Vrai quand le paiement par Loga (banque ou portefeuille, PI-SPI) est proposé en plus d'Orange Money. */
+  logaOffered?: boolean
 }
 
 type Kind = 'PERSO' | 'PRO'
@@ -118,7 +120,7 @@ function Radio({ on }: { on: boolean }) {
   )
 }
 
-export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoiceEnabled }: Props) {
+export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoiceEnabled, logaOffered }: Props) {
   const [step, setStep] = useState<Step>(0)
   const [kind, setKind] = useState<Kind | null>(null)
   const [mode, setMode] = useState<Mode>('TEXT')
@@ -147,6 +149,8 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
   const [wantInvoice, setWantInvoice] = useState(false)
   const [invoiceCompany, setInvoiceCompany] = useState('')
   const [invoiceNif, setInvoiceNif] = useState('')
+  const [provider, setProvider] = useState<'ORANGE' | 'LOGA'>('ORANGE')
+  const payWithLoga = Boolean(logaOffered) && provider === 'LOGA'
   const askInvoice = Boolean(invoiceEnabled) && kind === 'PRO'
   // L'accueil parle soit aux particuliers, soit aux commerçants ; le visiteur choisit en haut de page.
   const [audience, setAudience] = useState<Audience>('perso')
@@ -531,6 +535,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
       body.set('image', rendered)
     }
     body.set('website', website)
+    if (payWithLoga) body.set('provider', 'LOGA')
 
     setSubmitting(true)
     setError(null)
@@ -545,7 +550,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
         setSubmitting(false)
         return
       }
-      track('payment_redirect', { formula, value: price, currency: 'XOF' })
+      track('payment_redirect', { formula, value: price, currency: 'XOF', provider: payWithLoga ? 'loga' : 'orange' })
       window.location.href = data.paymentUrl
     } catch {
       setError('Connexion impossible. Vérifiez votre réseau et réessayez.')
@@ -1569,6 +1574,49 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                   </div>
                 </div>
 
+                {logaOffered ? (
+                  <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
+                    <legend className="p-0 mb-2 text-base font-bold">Comment voulez-vous payer ?</legend>
+                    {(
+                      [
+                        ['ORANGE', 'Orange Money', 'Avec un code obtenu sur votre téléphone.'],
+                        ['LOGA', 'Banque ou autre portefeuille', 'Paiement instantané avec votre alias de paiement (PI-SPI).'],
+                      ] as const
+                    ).map(([id, label, hint]) => (
+                      <label
+                        key={id}
+                        className={`min-h-[56px] rounded-xl border-2 px-4 py-2.5 flex items-center gap-3 cursor-pointer ${
+                          provider === id ? 'border-[#101014] bg-[#FFD500]' : 'border-[#C9C8C2] bg-white'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="provider"
+                          className="w-5 h-5 accent-[#101014]"
+                          checked={provider === id}
+                          onChange={() => setProvider(id)}
+                        />
+                        <span className="flex flex-col">
+                          <span className="font-bold">{label}</span>
+                          <span className="text-sm leading-[1.35]">{hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : null}
+
+                {payWithLoga ? (
+                  <div className="bg-white border-2 border-[#101014] rounded-xl p-4 flex flex-col gap-2 text-[15px] leading-[1.45]">
+                    <strong className="text-base font-bold">Comment ça se passe ?</strong>
+                    <div>
+                      <span className="lg:hidden">Touchez</span>
+                      <span className="hidden lg:inline">Cliquez sur</span> le bouton ci-dessous. Vous payez ensuite sur
+                      la page sécurisée de notre partenaire Loga, avec votre alias de paiement, puis vous validez dans
+                      l’application de votre banque ou de votre portefeuille.
+                    </div>
+                    <div>Vous recevez aussi le lien de paiement par SMS. Il est valable quelques minutes.</div>
+                  </div>
+                ) : (
                 <div className="bg-white border-2 border-[#101014] rounded-xl p-4 flex flex-col gap-4 text-[15px] leading-[1.45]">
                   <strong className="text-base font-bold">Comment payer avec Orange Money ?</strong>
 
@@ -1596,6 +1644,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
                     </div>
                   </div>
                 </div>
+                )}
               </>
             ) : null}
 
@@ -1626,7 +1675,7 @@ export function BookingWizard({ today, screen, cancelled, supportWhatsapp, invoi
             ) : (
               <>
                 <button type="button" className={PRIMARY} style={ANTON} disabled={submitting} onClick={pay}>
-                  {submitting ? 'Connexion à Orange Money…' : `Payer ${formatFcfa(price)}`}
+                  {submitting ? (payWithLoga ? 'Préparation du paiement…' : 'Connexion à Orange Money…') : `Payer ${formatFcfa(price)}`}
                 </button>
                 <p className="m-0 text-sm leading-[1.45] text-[#3A3A44]">
                   Votre contenu est vérifié avant diffusion. En payant, vous acceptez nos{' '}

@@ -7,6 +7,7 @@ import { getAdBookingWithFreshStatus } from '@/lib/ecran-db'
 import { getInvoiceConfig } from '@/lib/facture'
 import { ConfirmationTracker } from '@/components/ecran/ConfirmationTracker'
 import { Logo } from '@/components/ecran/Logo'
+import { PendingRefresh } from '@/components/ecran/PendingRefresh'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,13 +55,23 @@ export default async function ConfirmationPage({ params }: { params: { reference
   const rejected = booking.contentStatus === 'REJECTED'
   const approved = booking.contentStatus === 'APPROVED' || booking.contentStatus === 'BROADCAST'
   const broadcast = booking.contentStatus === 'BROADCAST'
+  // Paiement Loga en attente : le client paie sur la page de Loga, ouverte depuis ici.
+  const logaPayUrl = !paid && !failed && booking.paymentProvider === 'LOGA' ? booking.logaLinkUrl : null
 
-  const title = paid ? 'Réservation confirmée !' : failed ? 'Paiement non abouti' : 'Paiement en attente'
+  const title = paid
+    ? 'Réservation confirmée !'
+    : failed
+      ? 'Paiement non abouti'
+      : logaPayUrl
+        ? 'Il reste à payer'
+        : 'Paiement en attente'
   const intro = paid
     ? 'Paiement reçu. Votre message va être vérifié avant sa programmation. Vous recevrez une confirmation sur WhatsApp.'
     : failed
       ? 'Le paiement n’a pas abouti. Vous pouvez refaire une réservation. Si vous avez été débité, écrivez-nous sur WhatsApp.'
-      : 'Nous n’avons pas encore reçu la confirmation d’Orange Money. Si vous avez payé, actualisez cette page dans une minute.'
+      : logaPayUrl
+        ? 'Payez sur la page sécurisée de notre partenaire Loga, puis revenez ici : cette page se met à jour toute seule dès que le paiement est reçu.'
+        : 'Nous n’avons pas encore reçu la confirmation d’Orange Money. Si vous avez payé, actualisez cette page dans une minute.'
 
   return (
     <div className="bg-[#F4F3EE] min-h-screen">
@@ -106,6 +117,25 @@ export default async function ConfirmationPage({ params }: { params: { reference
               </div>
             </div>
           </section>
+
+          {logaPayUrl ? (
+            <>
+              <PendingRefresh />
+              <a
+                href={logaPayUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[56px] rounded-xl bg-[#FFD500] text-[#101014] border-2 border-[#101014] text-xl uppercase flex items-center justify-center text-center px-3"
+                style={ANTON}
+              >
+                Payer {formatFcfa(booking.amount)}
+              </a>
+              <p className="m-0 px-1 text-sm leading-[1.45] text-[#3A3A44]">
+                Vous recevez aussi ce lien par SMS. Il est valable quelques minutes : passé ce délai, reprenez votre
+                réservation.
+              </p>
+            </>
+          ) : null}
 
           {paid ? (
             <section className="bg-white rounded-2xl p-[18px] flex flex-col gap-3.5">
