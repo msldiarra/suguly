@@ -15,6 +15,7 @@ export interface AdminBooking {
   refundedAt: Date | null
   isTest: boolean
   slot?: string | null
+  paymentProvider?: string | null
 }
 
 export const ADMIN_VIEWS = ['a-traiter', 'a-diffuser', 'terminees', 'non-payees', 'tests'] as const
@@ -121,7 +122,7 @@ export function clientMessageText(booking: AdminBooking, kind: ClientMessage): s
     case 'broadcast':
       return `Bonjour, ici Suguly. Votre message ${booking.reference} est passé sur l’écran. Voici la photo. Merci de votre confiance !`
     case 'refunded':
-      return `Bonjour, ici Suguly. Votre réservation ${booking.reference} a été remboursée : ${formatFcfa(booking.amount)} sur votre compte Orange Money.`
+      return `Bonjour, ici Suguly. Votre réservation ${booking.reference} a été remboursée : ${formatFcfa(booking.amount)} sur ${booking.paymentProvider === 'LOGA' ? 'le compte utilisé pour le paiement' : 'votre compte Orange Money'}.`
     case 'unpaid':
       return 'Bonjour, ici Suguly. Vous avez commencé une réservation sur suguly.com sans la terminer. Avez-vous rencontré une difficulté ? Nous pouvons vous aider.'
   }

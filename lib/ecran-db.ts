@@ -3,10 +3,13 @@
 import { randomInt } from 'crypto'
 import { prisma } from './db'
 import { createWebPayment, getTransactionStatus, type TransactionStatus } from './orange-money-webpay'
+import { createPaymentLink, getPaymentLinkOutcome, type LogaOutcome } from './loga-pay'
 import type { FormulaId } from './ecran'
 import { notifyPaidBooking } from './notify'
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+
+export type PaymentProvider = 'ORANGE' | 'LOGA'
 
 const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -30,6 +33,7 @@ export interface NewAdBooking {
   invoice?: { company: string; nif: string | null } | null
   /** Créneau d'un message personnel. */
   slot?: string | null
+  paymentProvider?: PaymentProvider
 }
 
 export async function createAdBooking(input: NewAdBooking) {
@@ -53,8 +57,9 @@ export async function createAdBooking(input: NewAdBooking) {
           invoiceCompany: input.invoice?.company ?? null,
           invoiceNif: input.invoice?.nif ?? null,
           slot: input.slot ?? null,
+          paymentProvider: input.paymentProvider ?? 'ORANGE',
         },
-        select: { id: true, reference: true, amount: true },
+        select: { id: true, reference: true, amount: true, whatsapp: true, paymentProvider: true },
       })
     } catch (error: any) {
       if (error?.code !== 'P2002') throw error
@@ -63,9 +68,30 @@ export async function createAdBooking(input: NewAdBooking) {
   throw new Error('Impossible de générer une référence de réservation unique.')
 }
 
-/** Crée le paiement chez Orange et renvoie l'adresse où envoyer le client. */
-export async function startAdBookingPayment(booking: { id: number; reference: string; amount: number }) {
+/** Crée le paiement chez le prestataire choisi et renvoie l'adresse où envoyer le client. */
+export async function startAdBookingPayment(booking: {
+  id: number
+  reference: string
+  amount: number
+  whatsapp: string
+  paymentProvider: string
+}) {
   try {
+    if (booking.paymentProvider === 'LOGA') {
+      const link = await createPaymentLink({
+        amount: booking.amount,
+        orderReference: booking.reference,
+        phone: booking.whatsapp,
+      })
+      await prisma.adBooking.update({
+        where: { id: booking.id },
+        data: { logaLinkId: link.id, logaLinkUrl: link.url, logaPaymentReference: link.paymentReference },
+      })
+      // Loga ne renvoie pas le client vers le site après le paiement : la page de
+      // confirmation lui donne le lien et surveille l'arrivée du paiement.
+      return `/confirmation/${booking.reference}`
+    }
+
     const payment = await createWebPayment({
       orderId: booking.reference,
       amount: booking.amount,
@@ -82,7 +108,7 @@ export async function startAdBookingPayment(booking: { id: number; reference: st
 
     return payment.paymentUrl
   } catch (error) {
-    console.error('[ecran] Orange Money initiation failed:', error)
+    console.error(`[ecran] ${booking.paymentProvider} payment initiation failed:`, error)
     await prisma.adBooking.update({
       where: { id: booking.id },
       data: { paymentStatus: 'PAYMENT_FAILED' },
@@ -94,7 +120,7 @@ export async function startAdBookingPayment(booking: { id: number; reference: st
 async function applyPaymentStatus(bookingId: number, status: TransactionStatus, txnid: string | null) {
   if (status === 'SUCCESS') {
     // updateMany + condition : seul le premier passage à « payé » déclenche l'alerte,
-    // même si la notification Orange et la vérification de statut arrivent toutes les deux.
+    // même si la notification du prestataire et la vérification de statut arrivent toutes les deux.
     const changed = await prisma.adBooking.updateMany({
       where: { id: bookingId, paymentStatus: { not: 'PAID' } },
       data: { paymentStatus: 'PAID', paidAt: new Date(), ...(txnid ? { omTransactionId: txnid } : {}) },
@@ -114,6 +140,7 @@ async function applyPaymentStatus(bookingId: number, status: TransactionStatus, 
           contentType: true,
           messageText: true,
           omTransactionId: true,
+          paymentProvider: true,
         },
       })
       if (booking) notifyPaidBooking(booking)
@@ -144,6 +171,36 @@ export async function handleAdBookingNotification(payload: {
   return true
 }
 
+/** Traite un webhook Loga déjà authentifié. Renvoie false s'il ne concerne aucune réservation. */
+export async function handleLogaNotification(payload: {
+  status: LogaOutcome
+  paymentReference: string | null
+  orderReference: string | null
+  amount: number | null
+  transactionId: string | null
+}): Promise<boolean> {
+  const keys = [
+    payload.paymentReference ? { logaPaymentReference: payload.paymentReference } : null,
+    payload.orderReference ? { reference: payload.orderReference } : null,
+  ].filter((key): key is NonNullable<typeof key> => key !== null)
+  if (keys.length === 0) return false
+
+  const booking = await prisma.adBooking.findFirst({
+    where: { paymentProvider: 'LOGA', OR: keys },
+    select: { id: true, reference: true, amount: true },
+  })
+  if (!booking) return false
+
+  if (payload.status === 'SUCCESS' && payload.amount !== null && payload.amount !== booking.amount) {
+    // Montant différent du prix : on ne valide pas tout seul, l'exploitant doit regarder.
+    console.error(`[Loga notify] ${booking.reference} : ${payload.amount} reçus pour ${booking.amount} attendus`)
+    return true
+  }
+
+  await applyPaymentStatus(booking.id, payload.status, payload.transactionId || payload.paymentReference)
+  return true
+}
+
 const PUBLIC_FIELDS = {
   id: true,
   reference: true,
@@ -154,6 +211,9 @@ const PUBLIC_FIELDS = {
   paymentStatus: true,
   contentStatus: true,
   omPayToken: true,
+  paymentProvider: true,
+  logaLinkId: true,
+  logaLinkUrl: true,
   slot: true,
   invoiceNumber: true,
   createdAt: true,
@@ -161,13 +221,21 @@ const PUBLIC_FIELDS = {
 
 /**
  * Charge une réservation pour la page de confirmation. Si le paiement est encore
- * en attente, interroge Orange : la notification peut être en retard ou perdue.
+ * en attente, interroge le prestataire : la notification peut être en retard ou perdue.
  */
 export async function getAdBookingWithFreshStatus(reference: string) {
   const booking = await prisma.adBooking.findUnique({ where: { reference }, select: PUBLIC_FIELDS })
   if (!booking) return null
 
-  if (booking.paymentStatus === 'PENDING' && booking.omPayToken) {
+  if (booking.paymentStatus === 'PENDING' && booking.paymentProvider === 'LOGA' && booking.logaLinkId) {
+    try {
+      const result = await getPaymentLinkOutcome(booking.logaLinkId)
+      await applyPaymentStatus(booking.id, result.status, result.paymentReference)
+      return prisma.adBooking.findUnique({ where: { reference }, select: PUBLIC_FIELDS })
+    } catch (error) {
+      console.error('[ecran] Loga status check failed:', error)
+    }
+  } else if (booking.paymentStatus === 'PENDING' && booking.omPayToken) {
     try {
       const result = await getTransactionStatus({
         orderId: booking.reference,
@@ -204,6 +272,7 @@ export async function listAdBookingsForAdmin() {
       paymentStatus: true,
       contentStatus: true,
       omTransactionId: true,
+      paymentProvider: true,
       refundedAt: true,
       isTest: true,
       adminNote: true,
@@ -334,6 +403,7 @@ export async function getInvoiceData(reference: string) {
       whatsapp: true,
       paymentStatus: true,
       omTransactionId: true,
+      paymentProvider: true,
       refundedAt: true,
       paidAt: true,
       updatedAt: true,

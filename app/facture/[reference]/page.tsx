@@ -115,7 +115,7 @@ export default async function InvoicePage({ params }: { params: { reference: str
               {booking.refundedAt ? 'Facture payée puis remboursée' : 'Facture acquittée'}
             </div>
             <div>
-              Payée par Orange Money le {formatDateFr(issuedAt)}
+              Payée par {booking.paymentProvider === 'LOGA' ? 'paiement instantané (Loga)' : 'Orange Money'} le {formatDateFr(issuedAt)}
               {booking.omTransactionId ? ` · Transaction ${booking.omTransactionId}` : ''}
             </div>
             {booking.refundedAt ? <div>Remboursée le {formatDateFr(booking.refundedAt)}.</div> : null}

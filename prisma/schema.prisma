@@ -139,6 +139,11 @@ model AdBooking {
   omTransactionId String?
   omPayToken      String?
   omNotifToken    String?
+  // 'ORANGE' ou 'LOGA'. Pour Loga, omTransactionId contient l'identifiant de transaction PI-SPI.
+  paymentProvider String   @default("ORANGE")
+  logaLinkId      String?
+  logaLinkUrl     String?
+  logaPaymentReference String?
   refundedAt      DateTime?
   paidAt          DateTime?
   slot            String?
@@ -151,6 +156,7 @@ model AdBooking {
   updatedAt       DateTime @updatedAt
 
   @@index([omNotifToken])
+  @@index([logaPaymentReference])
   @@index([paymentStatus, startDate])
 }
 

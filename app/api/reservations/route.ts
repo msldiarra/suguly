@@ -16,6 +16,7 @@ import {
 } from '@/lib/ecran'
 import { createAdBooking, purgeStaleUnpaidImages, startAdBookingPayment } from '@/lib/ecran-db'
 import { getInvoiceConfig, parseInvoiceDetails } from '@/lib/facture'
+import { isLogaConfigured } from '@/lib/loga-pay'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -118,6 +119,9 @@ export async function POST(req: Request) {
   const invoice =
     formula !== 'PERSO' && getInvoiceConfig() ? parseInvoiceDetails(form.get('invoiceCompany'), form.get('invoiceNif')) : null
 
+  // Loga n'est accepté que si ses identifiants sont en place ; sinon, Orange Money.
+  const paymentProvider = form.get('provider') === 'LOGA' && isLogaConfigured() ? 'LOGA' : 'ORANGE'
+
   try {
     // Nettoyage opportuniste : ne doit pas empêcher une réservation.
     purgeStaleUnpaidImages().catch((error) => console.error('[ecran] purge failed:', error))
@@ -134,13 +138,19 @@ export async function POST(req: Request) {
       image,
       invoice,
       slot,
+      paymentProvider,
     })
 
     try {
       const paymentUrl = await startAdBookingPayment(booking)
       return NextResponse.json({ reference: booking.reference, paymentUrl }, { status: 201 })
     } catch {
-      return bad('Échec de la connexion au service Orange Money. Veuillez réessayer.', 502)
+      return bad(
+        paymentProvider === 'LOGA'
+          ? 'Échec de la connexion au service de paiement. Réessayez, ou payez par Orange Money.'
+          : 'Échec de la connexion au service Orange Money. Veuillez réessayer.',
+        502
+      )
     }
   } catch (error) {
     console.error('[POST /api/reservations]', error)
